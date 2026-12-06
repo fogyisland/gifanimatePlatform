@@ -6,6 +6,7 @@ import Timeline from './components/Timeline';
 import ExportPanel from './components/ExportPanel';
 import ImportPanel from './components/ImportPanel';
 import TemplatePicker from './components/TemplatePicker';
+import AboutPanel from './components/AboutPanel';
 import Landing from './components/Landing';
 import { useEditor } from './store/editor';
 import { loadImageAsset } from './lib/assets';
@@ -17,6 +18,7 @@ export default function App() {
   const [showExport, setShowExport] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const [importFiles, setImportFiles] = useState<File[]>([]);
   const [toast, setToast] = useState('');
   const [hasLocal, setHasLocal] = useState(false);
@@ -155,7 +157,12 @@ export default function App() {
   };
 
   if (view === 'landing') {
-    return <Landing onEnter={() => setView('editor')} />;
+    return (
+      <>
+        <Landing onEnter={() => setView('editor')} onAbout={() => setShowAbout(true)} />
+        {showAbout && <AboutPanel onClose={() => setShowAbout(false)} />}
+      </>
+    );
   }
 
   return (
@@ -190,6 +197,9 @@ export default function App() {
           <button className="btn ghost sm" onClick={() => setShowImport(true)}>
             导入素材
           </button>
+          <button className="btn ghost sm" onClick={() => setShowAbout(true)} title="项目与作者信息">
+            关于
+          </button>
           <button className="btn primary sm" onClick={() => setShowExport(true)}>
             导出 GIF · Ctrl+E
           </button>
@@ -207,6 +217,7 @@ export default function App() {
 
       {showExport && <ExportPanel onClose={() => setShowExport(false)} />}
       {showTemplates && <TemplatePicker onClose={() => setShowTemplates(false)} />}
+      {showAbout && <AboutPanel onClose={() => setShowAbout(false)} />}
       {showImport && (
         <ImportPanel
           key={importFiles.map((f) => f.name).join('|') || 'empty'}

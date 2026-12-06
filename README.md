@@ -4,6 +4,14 @@
 
 站点由 Node.js 直接承载运行（见下文「运行方式」）。图像编解码全部在浏览器里完成，素材不上传。
 
+| | |
+| --- | --- |
+| 作者 | 徐鹏 |
+| 邮箱 | 10853913@qq.com |
+| 仓库 | https://github.com/fogyisland/gifanimatePlatform |
+| 反馈 | https://github.com/fogyisland/gifanimatePlatform/issues |
+| 许可 | gifski-wasm 为 AGPL-3.0-or-later，其余依赖为 MIT（详见文末「许可」） |
+
 ```bash
 npm install
 npm run dev      # 开发服务器（Vite HMR）
@@ -266,3 +274,26 @@ BASE=http://localhost:5199 node scripts/final-check.mjs
 ## 界面风格
 
 浅色商务风：单色藏蓝作为唯一强调色，圆角收敛到 6px，阴影只保留 1px 描边级的层次，页面大量留白以承载文字信息。所有配色收敛在 `:root` 的设计令牌里，改主题只需换一组变量值。
+
+---
+
+## 关于
+
+「关于」面板有两个入口：首页导航的「关于项目」，以及工作台顶栏的「关于」。内容包括项目简介、主要能力、技术栈、作者与仓库地址、构建标识与运行时版本，以及许可与致谢。
+
+文案与联系方式集中在 `src/lib/about.ts`，许可声明在 `src/lib/licenses.ts`——改信息只需要动这两个文件，面板与首页会同步。
+
+## 许可
+
+| 依赖 | 许可 | 说明 |
+| --- | --- | --- |
+| gifski-wasm | AGPL-3.0-or-later | 高质量编码通道（跨帧调色板 + 时序抖动） |
+| gifenc | MIT | 纯 JS 备选编码器 |
+| React / React DOM | MIT | 界面 |
+| zustand | MIT | 状态管理 |
+| fflate | MIT | 压缩 |
+| Vite | MIT | 构建（仅开发期） |
+
+**AGPL 的影响**：若把本项目作为网络服务公开部署，按 AGPL 要求需要向服务使用者提供对应的完整源码。闭源商用请替换 gifski-wasm 编码器，或另行取得授权。
+
+**字体**：项目不打包任何字体文件，文字使用系统字体（苹方 / 微软雅黑 / Inter 回退链）渲染。导出图中的字形版权归各字体厂商，商用请确认所用字体已获授权。

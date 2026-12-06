@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PRESETS } from '../lib/presets';
+import { AUTHOR, PROJECT } from '../lib/about';
 
 const NOISE_W = 220;
 const NOISE_H = 220;
@@ -110,7 +111,13 @@ function demoFrames(): { naive: ImageData; good: ImageData }[] {
   return out;
 }
 
-export default function Landing({ onEnter }: { onEnter: () => void }) {
+export default function Landing({
+  onEnter,
+  onAbout,
+}: {
+  onEnter: () => void;
+  onAbout: () => void;
+}) {
   const [frames, setFrames] = useState<{ naive: ImageData; good: ImageData }[] | null>(null);
   const [idx, setIdx] = useState(0);
   const c1 = useRef<HTMLCanvasElement>(null);
@@ -159,6 +166,9 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
           <a href="#platforms" className="nav-link">
             平台规范
           </a>
+          <button className="nav-link as-btn" onClick={onAbout}>
+            关于项目
+          </button>
           <button className="btn primary" onClick={onEnter}>
             进入工作台
           </button>
@@ -323,6 +333,58 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
         </div>
       </section>
 
+      <section id="about" className="section about-sec">
+        <h2>关于这个项目</h2>
+        <p className="section-sub">
+          {PROJECT.summary}
+        </p>
+        <div className="about-sec-grid">
+          <div className="about-sec-card">
+            <h3>作者</h3>
+            <dl className="about-kv">
+              <dt>姓名</dt>
+              <dd>{AUTHOR.name}</dd>
+              <dt>邮箱</dt>
+              <dd>
+                <a href={`mailto:${AUTHOR.email}`}>{AUTHOR.email}</a>
+              </dd>
+              <dt>GitHub</dt>
+              <dd>
+                <a href={AUTHOR.github} target="_blank" rel="noreferrer">
+                  {AUTHOR.github.replace('https://', '')}
+                </a>
+              </dd>
+            </dl>
+          </div>
+          <div className="about-sec-card">
+            <h3>仓库与反馈</h3>
+            <dl className="about-kv">
+              <dt>仓库</dt>
+              <dd>
+                <a href={PROJECT.repo} target="_blank" rel="noreferrer">
+                  {PROJECT.repoLabel}
+                </a>
+              </dd>
+              <dt>反馈</dt>
+              <dd>
+                <a href={`${PROJECT.repo}/issues`} target="_blank" rel="noreferrer">
+                  提交 Issue
+                </a>
+              </dd>
+              <dt>版本</dt>
+              <dd className="mono">v{PROJECT.version}</dd>
+            </dl>
+          </div>
+        </div>
+        <p className="about-sec-note">
+          高质量编码通道使用 gifski-wasm（AGPL-3.0-or-later），备选编码器 gifenc 为 MIT。
+          项目不分发任何字体文件，文字使用系统字体渲染。
+          <button className="link-btn" onClick={onAbout}>
+            查看完整许可与致谢
+          </button>
+        </p>
+      </section>
+
       <section className="cta">
         <h2>从现有素材开始</h2>
         <p>
@@ -336,7 +398,18 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
       </section>
 
       <footer className="landing-foot">
-        <span>原色 GIF 工坊 · ColorTrue</span>
+        <span>
+          原色 GIF 工坊 · ColorTrue
+          <span className="foot-sep">·</span>
+          <a href={PROJECT.repo} target="_blank" rel="noreferrer">
+            {PROJECT.repoLabel}
+          </a>
+          <span className="foot-sep">·</span>
+          作者 {AUTHOR.name}
+          <a href={`mailto:${AUTHOR.email}`} className="foot-mail">
+            {AUTHOR.email}
+          </a>
+        </span>
         <span className="hint">由 Node.js 直接承载运行 · 图像处理全程在浏览器本地完成</span>
       </footer>
     </div>
