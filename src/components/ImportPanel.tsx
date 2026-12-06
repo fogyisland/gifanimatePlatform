@@ -1,0 +1,417 @@
+import { useEffect, useRef, useState } from 'react';
+import { decodeGifSmart } from '../lib/gifImport';
+import {
+  imagesToFrames,
+  isImageFile,
+  isVideoFile,
+  probeVideo,
+  videoToFrames,
+} from '../lib/importMedia';
+import { useEditor, uid } from '../store/editor';
+import { IMPORT_FRAME_BUDGET } from '../lib/presets';
+import type { FrameSequence, SequenceLayer } from '../lib/types';
+
+type Kind = 'gif' | 'video' | 'frames';
+
+interface Props {
+  onClose: () => void;
+  onImported: (info: { frames: number; kind: Kind; name: string }) => void;
+  initialFiles?: File[];
+}
+
+const KIND_LABEL: Record<Kind, string> = {
+  gif: 'GIF 动图',
+  video: '视频',
+  frames: '图片序列',
+};
+
+const KIND_HINT: Record<Kind, string> = {
+  gif: '旧 GIF 已损失色深无法还原，但拿到像素级原帧后，重新编码可避免「再掉一次色」。',
+  video: '按固定帧率抽帧后作为动画图层，可叠加文字与关键帧，再按平台规范导出 GIF。',
+  frames: '文件夹里的图片按文件名顺序排成序列帧，即逐帧动画素材。',
+};
+
+export default function ImportPanel({ onClose, onImported, initialFiles }: Props) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [kind, setKind] = useState<Kind>('gif');
+  const [frames, setFrames] = useState<FrameSequence | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
+  const [asAnimation, setAsAnimation] = useState(true);
+  const [fps, setFps] = useState(12);
+  const [maxSeconds, setMaxSeconds] = useState(3);
+  const [videoMeta, setVideoMeta] = useState<{ duration: number; width: number; height: number } | null>(null);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const folderRef = useRef<HTMLInputElement>(null);
+
+  const judge = (list: File[]): Kind | 'image' | null => {
+    if (!list.length) return null;
+    const gif = list.filter((f) => f.type === 'image/gif');
+    if (gif.length) return 'gif';
+    const video = list.filter(isVideoFile);
+    if (video.length) return 'video';
+    const images = list.filter(isImageFile);
+    if (images.length >= 2) return 'frames';
+    if (images.length === 1) return 'image';
+    return null;
+  };
+
+  const run = async (list: File[], k: Kind) => {
+    // 混合拖入时 list[0] 不一定是对应类型的文件，按类型各自挑第一个
+    const pick = (pred: (f: File) => boolean) => list.find(pred) ?? list[0];
+    setBusy(true);
+    setErr('');
+    setNote('');
+    setFrames(null);
+    setProgress({ done: 0, total: 0 });
+    try {
+      if (k === 'gif') {
+        const fr = await decodeGifSmart(pick((f) => f.type === 'image/gif'));
+        setFrames(fr);
+      } else if (k === 'video') {
+        const file = pick(isVideoFile);
+        const meta = await probeVideo(file);
+        setVideoMeta(meta);
+        const fr = await videoToFrames(file, {
+          fps,
+          maxSeconds,
+          maxDim: 720,
+          onProgress: (done, total) => setProgress({ done, total }),
+        });
+        setFrames(fr);
+        if (meta.duration > maxSeconds) {
+          setNote(`视频共 ${meta.duration.toFixed(1)}s，已取前 ${maxSeconds}s。`);
+        }
+      } else {
+        const fr = await imagesToFrames(list, {
+          fps,
+          maxDim: 1024,
+          onProgress: (done, total) => setProgress({ done, total }),
+        });
+        if (fr.skipped > 0) {
+          setNote(`为控制内存，按间隔抽稀了 ${fr.skipped} 帧，仅保留 ${fr.frames.length} 帧。`);
+        }
+        setFrames(fr);
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const accept = (list: File[]) => {
+    const k = judge(list);
+    if (!k) {
+      setErr('没有识别到可用素材：请选 GIF、视频，或包含 2 张以上图片的文件夹。');
+      return;
+    }
+    if (k === 'image') {
+      setErr('只有 1 张图片，请用左侧「图片」按钮添加，或选择多于 1 张的文件夹做序列帧。');
+      return;
+    }
+    setFiles(list);
+    setKind(k);
+    setVideoMeta(null);
+    run(list, k);
+  };
+
+  useEffect(() => {
+    if (initialFiles?.length) {
+      const k = judge(initialFiles);
+      if (k && k !== 'image') {
+        setFiles(initialFiles);
+        setKind(k);
+        run(initialFiles, k);
+      }
+    }
+    // 只在挂载时消费一次，后续由用户操作驱动
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 视频参数变更后需要重新抽帧
+  const reextract = () => {
+    if (!files.length) return;
+    run(files, kind);
+  };
+
+  const commit = () => {
+    if (!frames) return;
+    const st = useEditor.getState();
+    const scene = st.scene;
+    const scale = Math.min(scene.width / frames.width, scene.height / frames.height) * 0.86;
+    const w = Math.round(frames.width * scale);
+
+    const base = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 };
+    // 混合选择时首项未必是真正被解码的那个文件，按类型挑出实际来源
+    const srcFile =
+      kind === 'gif'
+        ? files.find((f) => f.type === 'image/gif')
+        : kind === 'video'
+          ? files.find(isVideoFile)
+          : files.find(isImageFile);
+    const folderName = files[0]?.webkitRelativePath?.split('/')[0]?.trim();
+
+    if (asAnimation) {
+      const name =
+        kind === 'frames' && folderName
+          ? folderName
+          : (srcFile?.name ?? KIND_LABEL[kind]).replace(/\.[^.]+$/, '');
+      const layer: SequenceLayer = {
+        id: uid('layer'),
+        name: name || KIND_LABEL[kind],
+        type: 'sequence',
+        source: kind,
+        visible: true,
+        keyframes: [],
+        base,
+        srcWidth: frames.width,
+        srcHeight: frames.height,
+        width: w,
+        frames: frames.frames,
+        delays: frames.delays,
+        totalMs: frames.totalMs,
+        radius: 0,
+        offsetMs: 0,
+      };
+      st.addLayer(layer, { duration: Math.min(10, Math.max(0.5, frames.totalMs / 1000)) });
+    } else {
+      // 取首帧作为静态素材
+      const c = document.createElement('canvas');
+      c.width = frames.width;
+      c.height = frames.height;
+      c.getContext('2d')!.putImageData(frames.frames[0], 0, 0);
+      c.toBlob(async (blob) => {
+        if (!blob) return;
+        const { loadImageAsset } = await import('../lib/assets');
+        const asset = await loadImageAsset(new File([blob], 'frame0.png', { type: 'image/png' }));
+        st.registerAsset(asset);
+        st.addLayer({
+          id: uid('layer'),
+          name: asset.name,
+          type: 'image',
+          visible: true,
+          keyframes: [],
+          base,
+          assetId: asset.id,
+          width: w,
+          fit: 'contain',
+          radius: 0,
+        });
+      }, 'image/png');
+    }
+
+    onImported({ frames: frames.frames.length, kind, name: srcFile?.name ?? '' });
+  };
+
+  const estMb = frames ? (frames.width * frames.height * 4 * frames.frames.length) / 1048576 : 0;
+  const overBudget = estMb > IMPORT_FRAME_BUDGET / 1048576;
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal import-modal" onClick={(e) => e.stopPropagation()}>
+        <header className="modal-head">
+          <div>
+            <div className="modal-title">导入素材</div>
+            <div className="hint">{KIND_HINT[kind]}</div>
+          </div>
+          <button className="btn ghost icon" onClick={onClose}>
+            ×
+          </button>
+        </header>
+
+        <div className="import-body">
+          <div className="import-sources">
+            <label
+              className="dropzone"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                accept(Array.from(e.dataTransfer.files));
+              }}
+            >
+              <input
+                type="file"
+                accept="image/gif,video/*"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => e.target.files && accept(Array.from(e.target.files))}
+              />
+              <div className="dropzone-icon">⇪</div>
+              <div className="dropzone-title">{files.length ? `${files.length} 个文件` : '拖入文件，或点击选择'}</div>
+              <div className="hint">
+                {files.length
+                  ? files
+                      .slice(0, 3)
+                      .map((f) => f.name)
+                      .join(' · ') + (files.length > 3 ? ` 等 ${files.length} 个` : '')
+                  : 'GIF / MP4 / WebM / MOV，可多选'}
+              </div>
+            </label>
+
+            <button
+              className="dropzone dropzone-compact"
+              onClick={() => folderRef.current?.click()}
+              title="把整个文件夹的图片按顺序做成逐帧动画"
+            >
+              <div className="dropzone-title">选择图片文件夹</div>
+              <div className="hint">按文件名自然排序 → 逐帧序列</div>
+            </button>
+            <input
+              ref={folderRef}
+              type="file"
+              style={{ display: 'none' }}
+              // 目录选择是非标准属性，React 的类型定义里没有，这里以属性对象注入
+              {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+              multiple
+              onChange={(e) => e.target.files && accept(Array.from(e.target.files))}
+            />
+          </div>
+
+          {busy && (
+            <div className="hint" style={{ marginTop: 10 }}>
+              <span className="spin">◌</span> 解码中…
+              {progress.total > 0 && ` ${progress.done}/${progress.total}`}
+            </div>
+          )}
+          {err && (
+            <div className="error-box" style={{ marginTop: 10 }}>
+              {err}
+            </div>
+          )}
+          {note && (
+            <div className="note-box" style={{ marginTop: 10 }}>
+              {note}
+            </div>
+          )}
+
+          {kind === 'video' && (
+            <div className="import-params">
+              <div className="field grow">
+                <label>
+                  抽帧帧率 <span className="val">{fps} fps</span>
+                </label>
+                <input
+                  type="range"
+                  min={4}
+                  max={25}
+                  value={fps}
+                  onChange={(e) => setFps(Number(e.target.value))}
+                />
+              </div>
+              <div className="field grow">
+                <label>
+                  取前 <span className="val">{maxSeconds}s</span>
+                  {videoMeta ? ` / 共 ${videoMeta.duration.toFixed(1)}s` : ''}
+                </label>
+                <input
+                  type="range"
+                  min={1}
+                  max={10}
+                  step={0.5}
+                  value={maxSeconds}
+                  onChange={(e) => setMaxSeconds(Number(e.target.value))}
+                />
+              </div>
+              <button className="btn sm" onClick={reextract} disabled={busy || !files.length}>
+                重新抽帧
+              </button>
+            </div>
+          )}
+
+          {frames && (
+            <>
+              <div className="import-stats">
+                <div className="stat">
+                  <div className="stat-val mono">{frames.frames.length}</div>
+                  <div className="stat-label">帧数</div>
+                </div>
+                <div className="stat">
+                  <div className="stat-val mono">
+                    {frames.width}×{frames.height}
+                  </div>
+                  <div className="stat-label">尺寸</div>
+                </div>
+                <div className="stat">
+                  <div className="stat-val mono">{(frames.totalMs / 1000).toFixed(2)}s</div>
+                  <div className="stat-label">时长</div>
+                </div>
+                <div className="stat">
+                  <div className="stat-val mono">{(frames.totalMs / frames.frames.length).toFixed(0)}ms</div>
+                  <div className="stat-label">每帧</div>
+                </div>
+              </div>
+
+              <div className="filmstrip">
+                {frames.frames.slice(0, 24).map((f, i) => (
+                  <FilmThumb key={i} frame={f} />
+                ))}
+                {frames.frames.length > 24 && (
+                  <div className="film-more">+{frames.frames.length - 24}</div>
+                )}
+              </div>
+
+              {overBudget && (
+                <div className="warn-box" style={{ marginTop: 10 }}>
+                  ⚠ 这批素材占约 {estMb.toFixed(0)} MB 帧内存，超出建议上限（
+                  {IMPORT_FRAME_BUDGET / 1048576} MB）。可降低尺寸或减少帧数，否则编辑时会卡顿。
+                </div>
+              )}
+
+              <div className="row" style={{ marginTop: 12, gap: 6 }}>
+                <button
+                  className={`btn sm ${asAnimation ? 'primary' : ''}`}
+                  onClick={() => setAsAnimation(true)}
+                >
+                  {kind === 'video' ? '作为动画图层' : kind === 'frames' ? '作为逐帧动画' : '作为动画图层'}
+                </button>
+                <button
+                  className={`btn sm ${!asAnimation ? 'primary' : ''}`}
+                  onClick={() => setAsAnimation(false)}
+                >
+                  仅首帧
+                </button>
+              </div>
+
+              <button className="btn primary" style={{ width: '100%', marginTop: 12 }} onClick={commit}>
+                导入到画布
+              </button>
+              <div className="hint" style={{ marginTop: 6, textAlign: 'center' }}>
+                导入后它会是一个普通图层：可以叠文字与小物件、套动画预设、打关键帧，再统一导出。
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FilmThumb({ frame }: { frame: ImageData }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const c = document.createElement('canvas');
+    c.width = frame.width;
+    c.height = frame.height;
+    c.getContext('2d')!.putImageData(frame, 0, 0);
+    let revoked = '';
+    c.toBlob((b) => {
+      if (b) {
+        const u = URL.createObjectURL(b);
+        revoked = u;
+        setUrl(u);
+      }
+    }, 'image/png');
+    return () => {
+      if (revoked) URL.revokeObjectURL(revoked);
+    };
+  }, [frame]);
+  return (
+    <div className="film-thumb checker">
+      {url && <img src={url} alt="" />}
+    </div>
+  );
+}
+
+export type { Kind };

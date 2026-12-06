@@ -1,0 +1,297 @@
+/**
+ * 原色 GIF 工坊 —— Node.js 服务入口
+ *
+ * 为什么需要一个 Node 进程而不是纯静态托管：
+ * 多线程 gifski（wasm-bindgen-rayon）依赖 SharedArrayBuffer，
+ * 而浏览器只在「跨源隔离」的页面上开放 SharedArrayBuffer。
+ * 这要求响应头同时带上 COOP/COEP —— 多数静态托管平台无法自定义响应头，
+ * 所以这里用 Node 自己发。
+ *
+ * 职责很收敛：
+ *   1. 托管 dist/ 静态资源（带内容哈希的 assets 走长缓存）
+ *   2. 注入 COOP/COEP 响应头
+ *   3. 提供 /healthz 与 /api/meta（给运维和前端展示运行时信息）
+ *   4. 压缩传输、ETag、Range 请求
+ *
+ * 不承担图像处理：GIF 编解码全部发生在浏览器里，素材不出本机。
+ */
+import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createGzip, createBrotliCompress, constants as zlibConstants } from 'node:zlib';
+import { pipeline } from 'node:stream/promises';
+import { extname, join, normalize, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+
+const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
+const DIST = join(ROOT, 'dist');
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0';
+
+/** 跨源隔离头：SharedArrayBuffer 的前提，也是 gifski 多线程的前提 */
+const ISOLATION_HEADERS = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'credentialless',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
+/** MIME 表：只列站点真正会用到的类型，避免引入依赖 */
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+};
+
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.map']);
+
+/** 版本标识：用 dist 里入口 bundle 的哈希，重启即变，方便确认部署是否生效 */
+let buildId = 'dev';
+async function resolveBuildId() {
+  try {
+    const html = await stat(join(DIST, 'index.html'));
+    buildId = createHash('sha256')
+      .update(`${html.size}-${html.mtimeMs}`)
+      .digest('hex')
+      .slice(0, 8);
+  } catch {
+    buildId = 'unbuilt';
+  }
+}
+
+/* ---------------- 静态文件 ---------------- */
+
+/** 把 URL 路径安全地映射到 dist 内的真实文件；越界一律拒绝 */
+function resolvePath(urlPath) {
+  let rel;
+  try {
+    rel = decodeURIComponent(urlPath.split('?')[0]);
+  } catch {
+    return null; // 非法百分号编码
+  }
+  if (rel.endsWith('/')) rel += 'index.html';
+
+  const abs = join(DIST, normalize(rel).replace(/^([/\\])+/, ''));
+  // 目录穿越防护：落点必须仍在 dist 之内
+  if (abs !== DIST && !abs.startsWith(DIST + sep)) return null;
+  return abs;
+}
+
+async function sendFile(req, res, abs, { spaFallback = false } = {}) {
+  let info;
+  try {
+    info = await stat(abs);
+    if (info.isDirectory()) {
+      abs = join(abs, 'index.html');
+      info = await stat(abs);
+    }
+  } catch {
+    if (spaFallback) return sendFile(req, res, join(DIST, 'index.html'));
+    return sendText(res, 404, 'Not Found');
+  }
+
+  const ext = extname(abs).toLowerCase();
+  const type = MIME[ext] || 'application/octet-stream';
+  // Vite 产物带内容哈希，可以长缓存；index.html 必须每次校验
+  const immutable = abs.includes(`${sep}assets${sep}`) && /-[A-Za-z0-9_-]{8,}\./.test(abs);
+  const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+
+  const headers = {
+    ...ISOLATION_HEADERS,
+    'Content-Type': type,
+    'Cache-Control': immutable
+      ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=0, must-revalidate',
+    ETag: etag,
+    'Last-Modified': new Date(info.mtimeMs).toUTCString(),
+    'X-Content-Type-Options': 'nosniff',
+    'Accept-Ranges': 'bytes',
+  };
+
+  // 条件请求：ETag 命中直接 304，省掉传输
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers);
+    return res.end();
+  }
+
+  // Range：wasm 较大，支持断点续传对弱网部署有帮助
+  const range = req.headers.range;
+  if (range) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    if (m) {
+      let start = m[1] === '' ? null : Number(m[1]);
+      let end = m[2] === '' ? null : Number(m[2]);
+      if (start === null && end !== null) {
+        start = Math.max(0, info.size - end);
+        end = info.size - 1;
+      }
+      start = start ?? 0;
+      end = end === null ? info.size - 1 : Math.min(end, info.size - 1);
+      if (start > end || start >= info.size) {
+        res.writeHead(416, { ...headers, 'Content-Range': `bytes */${info.size}` });
+        return res.end();
+      }
+      res.writeHead(206, {
+        ...headers,
+        'Content-Range': `bytes ${start}-${end}/${info.size}`,
+        'Content-Length': String(end - start + 1),
+      });
+      if (req.method === 'HEAD') return res.end();
+      return pipeline(createReadStream(abs, { start, end }), res).catch(() => {});
+    }
+  }
+
+  // 压缩：文本类按 Accept-Encoding 选择 br / gzip
+  const encoding = pickEncoding(req, ext, info.size);
+  if (encoding) {
+    // 压缩后长度未知，绝不能沿用原始 Content-Length，否则响应会被截断
+    headers['Content-Encoding'] = encoding;
+    headers.Vary = 'Accept-Encoding';
+  } else {
+    headers['Content-Length'] = String(info.size);
+  }
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') return res.end();
+
+  const file = createReadStream(abs);
+  if (!encoding) return pipeline(file, res).catch(() => {});
+  const zip =
+    encoding === 'br'
+      ? createBrotliCompress({
+          params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 },
+        })
+      : createGzip({ level: 6 });
+  return pipeline(file, zip, res).catch(() => {});
+}
+
+function pickEncoding(req, ext, size) {
+  if (!COMPRESSIBLE.has(ext) || size < 1024) return null;
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (/\bbr\b/.test(accept)) return 'br';
+  if (/\bgzip\b/.test(accept)) return 'gzip';
+  return null;
+}
+
+function sendText(res, status, body, type = 'text/plain; charset=utf-8') {
+  const buf = Buffer.from(body);
+  res.writeHead(status, {
+    ...ISOLATION_HEADERS,
+    'Content-Type': type,
+    'Content-Length': String(buf.length),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(buf);
+}
+
+function sendJson(res, status, data) {
+  sendText(res, status, JSON.stringify(data), 'application/json; charset=utf-8');
+}
+
+/* ---------------- 路由 ---------------- */
+
+async function handle(req, res) {
+  const started = process.hrtime.bigint();
+  const url = req.url || '/';
+  const pathName = url.split('?')[0];
+
+  res.on('finish', () => {
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    const log = `${req.method} ${url} → ${res.statusCode} ${ms.toFixed(1)}ms`;
+    if (res.statusCode >= 500) console.error(log);
+    else if (res.statusCode >= 400) console.warn(log);
+    else console.log(log);
+  });
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { ...ISOLATION_HEADERS, Allow: 'GET, HEAD' });
+    return res.end();
+  }
+
+  // 运维探针
+  if (pathName === '/healthz') {
+    return sendJson(res, 200, {
+      ok: true,
+      buildId,
+      uptimeSec: Math.round(process.uptime()),
+      node: process.version,
+    });
+  }
+
+  // 前端启动时可读取的运行时元信息（不暴露任何内部路径）
+  if (pathName === '/api/meta') {
+    return sendJson(res, 200, {
+      name: '原色 GIF 工坊',
+      code: 'ColorTrue',
+      buildId,
+      coi: true,
+      runtime: `Node.js ${process.version}`,
+    });
+  }
+
+  // 站点图标以内联 SVG 声明在 index.html 里，这里对浏览器的兜底请求直接回 204
+  if (pathName === '/favicon.ico') {
+    res.writeHead(204, { ...ISOLATION_HEADERS, 'Cache-Control': 'public, max-age=86400' });
+    return res.end();
+  }
+
+  const abs = resolvePath(pathName);
+  if (!abs) return sendText(res, 400, 'Bad Request');
+
+  // 带扩展名的按文件找；无扩展名的路径交给 SPA 回落到 index.html
+  const hasExt = extname(pathName) !== '';
+  return sendFile(req, res, abs, { spaFallback: !hasExt });
+}
+
+/* ---------------- 启动 ---------------- */
+
+async function main() {
+  try {
+    const s = await stat(join(DIST, 'index.html'));
+    if (!s.isFile()) throw new Error('not a file');
+  } catch {
+    console.error('✗ 未找到 dist/index.html，请先执行：npm run build');
+    process.exit(1);
+  }
+
+  await resolveBuildId();
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      console.error('请求处理失败:', err);
+      if (!res.headersSent) sendText(res, 500, 'Internal Server Error');
+      else res.end();
+    });
+  });
+
+  server.listen(PORT, HOST, () => {
+    const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
+    console.log(`原色 GIF 工坊已启动  http://${shown}:${PORT}`);
+    console.log(`构建标识 ${buildId} · ${process.version} · 跨源隔离已开启`);
+  });
+
+  // 容器/进程管理器发来的退出信号，给在途请求一点时间收尾
+  const shutdown = (sig) => {
+    console.log(`\n收到 ${sig}，正在关闭…`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+void main();

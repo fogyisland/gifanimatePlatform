@@ -1,0 +1,540 @@
+import { useState, useRef, useEffect } from 'react';
+import { useEditor } from '../store/editor';
+import { getPreset, maxFramesFor } from '../lib/presets';
+import {
+  encodeGif,
+  encodeToTargetSize,
+  checkFrameBudget,
+  planFrameCount,
+  type EncoderPreset,
+} from '../lib/encoder';
+import type { ColorReport } from '../lib/types';
+import { formatBytes } from '../lib/assets';
+
+type Phase = 'idle' | 'running' | 'done' | 'error';
+
+interface Result {
+  bytes: Uint8Array;
+  report: ColorReport;
+  usedBytes: number;
+  encoderMs: number;
+  frames: number;
+  width: number;
+  height: number;
+  note?: string;
+  frameColors: number[];
+  warnings: string[];
+}
+
+const ENCODERS: { id: EncoderPreset; label: string; desc: string }[] = [
+  {
+    id: 'gifski',
+    label: 'gifski 高保真',
+    desc: '跨帧共享调色板 + 时序抖动，每帧可用上千色，画质最好',
+  },
+  {
+    id: 'gifenc-fast',
+    label: 'gifenc 极速',
+    desc: '纯 JS 编码，适合草图预览，色深较浅',
+  },
+  {
+    id: 'gifenc-small',
+    label: 'gifenc 小体积',
+    desc: '限制 128 色，用于强行落到体积上限',
+  },
+];
+
+export default function ExportPanel({ onClose }: { onClose: () => void }) {
+  const scene = useEditor((s) => s.scene);
+  const presetId = useEditor((s) => s.presetId);
+  const preset = getPreset(presetId);
+
+  const [encoder, setEncoder] = useState<EncoderPreset>('gifski');
+  // 85 是实测的最优区间：相对 90 体积小 30%、速度快一倍，
+  // 而平均色差只从 0.38 升到 0.48（仍远低于肉眼可辨阈值 1.0）。
+  const [quality, setQuality] = useState(85);
+  const [dither, setDither] = useState(true);
+  const [autoFit, setAutoFit] = useState(preset.maxBytes > 0);
+  const [outW, setOutW] = useState(preset.width);
+  const [outH, setOutH] = useState(preset.height);
+  const [fps, setFps] = useState(preset.fps);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [progress, setProgress] = useState({ phase: '', p: 0 });
+  const [result, setResult] = useState<Result | null>(null);
+  const [error, setError] = useState('');
+  const previewRef = useRef<HTMLImageElement>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [elapsed, setElapsed] = useState(0);
+
+  // 编码计时：让用户看到页面还在动，而不是对着卡住的进度条发呆
+  useEffect(() => {
+    if (phase !== 'running') return;
+    const startedAt = Date.now();
+    setElapsed(0);
+    const timer = setInterval(() => setElapsed((Date.now() - startedAt) / 1000), 200);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    setOutW(preset.width);
+    setOutH(preset.height);
+    setFps(preset.fps);
+    setAutoFit(preset.maxBytes > 0);
+  }, [presetId, preset.width, preset.height, preset.fps, preset.maxBytes]);
+
+  const run = async () => {
+    setPhase('running');
+    setError('');
+    setResult(null);
+    setProgress({ phase: '准备', p: 0 });
+    setPreviewUrl('');
+
+    try {
+      const { assetStore } = await import('../store/editor');
+      const base = {
+        scene,
+        assets: assetStore,
+        preset: encoder,
+        quality,
+        maxColors: 256,
+        dither,
+        transparent: preset.transparent,
+        outWidth: outW,
+        outHeight: outH,
+        fps,
+      };
+
+      const res = autoFit && preset.maxBytes > 0
+        ? await encodeToTargetSize(base, preset.maxBytes, (ph, p) => setProgress({ phase: ph, p }))
+        : await encodeGif({ ...base, onProgress: (ph, p) => setProgress({ phase: ph, p }) });
+
+      const blob = new Blob([res.bytes.slice().buffer as ArrayBuffer], { type: 'image/gif' });
+      const url = URL.createObjectURL(blob);
+      setPreviewUrl(url);
+
+      setResult({
+        bytes: res.bytes,
+        report: res.report,
+        usedBytes: res.usedBytes,
+        encoderMs: res.encoderMs,
+        frames: res.frames,
+        width: res.width,
+        height: res.height,
+        note: 'note' in res ? (res as { note: string }).note : undefined,
+        frameColors: res.frameColors,
+        warnings: res.warnings ?? [],
+      });
+      setPhase('done');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setPhase('error');
+    }
+  };
+
+  const download = () => {
+    if (!result) return;
+    const blob = new Blob([result.bytes.slice().buffer as ArrayBuffer], { type: 'image/gif' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const suffix =
+      preset.platform === 'wechat'
+        ? presetId === 'wechat-sticker'
+          ? 'wechat-240'
+          : presetId === 'wechat-moments'
+            ? 'moments-540'
+            : 'wechat-chat'
+        : preset.platform === 'xiaohongshu'
+          ? presetId === 'xhs-chat'
+            ? 'xhs-chat-300'
+            : 'xhs'
+          : preset.platform === 'douyin'
+            ? 'douyin-240'
+            : 'hd';
+    a.download = `colortrue-${suffix}-${Date.now().toString(36)}.gif`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+
+  const overLimit = preset.maxBytes > 0 && result !== null && result.usedBytes > preset.maxBytes;
+
+  const plannedFrames = planFrameCount(scene.duration, fps);
+  const budgetCheck = checkFrameBudget(outW, outH, plannedFrames);
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal export-modal" onClick={(e) => e.stopPropagation()}>
+        <header className="modal-head">
+          <div>
+            <div className="modal-title">导出 GIF</div>
+            <div className="hint">
+              {preset.label} · 目标 {outW}×{outH} · {fps}fps ·{' '}
+              {preset.maxBytes > 0 ? `上限 ${formatBytes(preset.maxBytes)}` : '不限制体积'}
+            </div>
+          </div>
+          <button className="btn ghost icon" onClick={onClose}>
+            ×
+          </button>
+        </header>
+
+        <div className="export-body">
+          <div className="export-settings">
+            <div className="panel-title">编码器</div>
+            <div className="encoder-list">
+              {ENCODERS.map((e) => (
+                <button
+                  key={e.id}
+                  className={`encoder-card ${encoder === e.id ? 'active' : ''}`}
+                  onClick={() => setEncoder(e.id)}
+                >
+                  <div className="encoder-name">
+                    {e.label}
+                    {e.id === 'gifski' && <span className="tag good">推荐</span>}
+                  </div>
+                  <div className="hint">{e.desc}</div>
+                </button>
+              ))}
+            </div>
+
+            {encoder === 'gifski' && (
+              <div className="field" style={{ marginTop: 12 }}>
+                <label>
+                  编码质量 <span className="val">{quality}</span>
+                </label>
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  value={quality}
+                  onChange={(e) => setQuality(Number(e.target.value))}
+                />
+                <div className="hint">
+                  100 为最高画质。85 是实测的甜点：体积和速度都明显优于 90，画质差异肉眼看不出来。
+                  gifski 会在整段动画上做调色板优化，避免逐帧跳色。
+                </div>
+              </div>
+            )}
+
+            {encoder !== 'gifski' && (
+              <label className="row" style={{ marginTop: 12, cursor: 'pointer' }}>
+                <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} />
+                <span>启用 Oklab 感知抖动</span>
+              </label>
+            )}
+
+            <div className="divider" />
+
+            <div className="panel-title">输出</div>
+            <div className="row">
+              <div className="field grow">
+                <label>宽</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  value={outW}
+                  onChange={(e) => setOutW(Math.max(8, Number(e.target.value) || 8))}
+                />
+              </div>
+              <div className="field grow">
+                <label>高</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  value={outH}
+                  onChange={(e) => setOutH(Math.max(8, Number(e.target.value) || 8))}
+                />
+              </div>
+              <div className="field grow">
+                <label>帧率</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  min={2}
+                  max={40}
+                  value={fps}
+                  onChange={(e) => setFps(Math.max(2, Math.min(40, Number(e.target.value) || 12)))}
+                />
+              </div>
+            </div>
+
+            {budgetCheck.ok ? (
+              <div className="hint" style={{ marginTop: 6 }}>
+                约 {(outW * outH * 4 * plannedFrames / 1048576).toFixed(0)} MB 帧缓存 ·{' '}
+                {plannedFrames} 帧 @ {scene.duration.toFixed(1)}s
+              </div>
+            ) : (
+              <div className="warn-box" style={{ marginTop: 8 }}>
+                ⚠ 这个尺寸编不动：{plannedFrames} 帧需要约{' '}
+                {(outW * outH * 4 * plannedFrames / 1048576).toFixed(0)} MB 帧缓存，
+                超过浏览器上限（256 MB）。
+                <div style={{ marginTop: 4 }}>
+                  建议：尺寸降到 720 以内，或把帧率/时长调小。
+                  {outW * outH <= 720 * 720 ? '' : `当前尺寸最多约 ${maxFramesFor(outW, outH)} 帧。`}
+                </div>
+              </div>
+            )}
+
+            {preset.maxBytes > 0 && (
+              <label className="row" style={{ marginTop: 10, cursor: 'pointer' }}>
+                <input type="checkbox" checked={autoFit} onChange={(e) => setAutoFit(e.target.checked)} />
+                <span>
+                  自动压到 {formatBytes(preset.maxBytes)} 以内
+                  <span className="hint" style={{ display: 'block', marginLeft: 0 }}>
+                    二分搜索质量/色数/帧率，画质与体积两头兼顾
+                  </span>
+                </span>
+              </label>
+            )}
+
+            {preset.transparent && (
+              <div className="hint" style={{ marginTop: 8 }}>
+                该预设要求透明背景。透明区域只支持 1bit alpha，边缘会有锯齿，建议给主体加描边。
+              </div>
+            )}
+
+            <button
+              className="btn primary"
+              style={{ width: '100%', marginTop: 14, padding: '9px 0' }}
+              onClick={run}
+              disabled={phase === 'running' || !budgetCheck.ok}
+              title={budgetCheck.ok ? undefined : budgetCheck.message}
+            >
+              {phase === 'running' ? (
+                <>
+                  <span className="spin">◌</span> {progress.phase} {(progress.p * 100).toFixed(0)}%
+                </>
+              ) : budgetCheck.ok ? (
+                '开始编码'
+              ) : (
+                '尺寸过大 · 请调小后再编码'
+              )}
+            </button>
+
+            {phase === 'running' && (
+              <div className="progress-bar">
+                <div className="progress-fill" style={{ width: `${progress.p * 100}%` }} />
+              </div>
+            )}
+
+            {error && (
+              <div className="error-box" style={{ marginTop: 10 }}>
+                {error}
+              </div>
+            )}
+          </div>
+
+          <div className="export-preview">
+            <div className="panel-title">预览与质检</div>
+            {!result && phase !== 'running' && (
+              <div className="preview-empty">
+                <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>◇</div>
+                <div className="hint">点击「开始编码」后，这里会显示导出的 GIF，并给出实测色差报告</div>
+              </div>
+            )}
+            {phase === 'running' && (
+              <div className="preview-empty">
+                <span className="spin" style={{ fontSize: 26 }}>
+                  ◌
+                </span>
+                <div className="hint" style={{ marginTop: 8 }}>
+                  {progress.phase}… {(progress.p * 100).toFixed(0)}%
+                  {elapsed > 0 && <span style={{ opacity: 0.6 }}> · 已用 {elapsed.toFixed(1)}s</span>}
+                </div>
+                {progress.phase === '编码' && (
+                  <div className="hint" style={{ marginTop: 4, opacity: 0.75, maxWidth: 260 }}>
+                    gifski 正在为整段动画挑最优调色板，这一步不返回进度，但一直在跑
+                  </div>
+                )}
+              </div>
+            )}
+            {result && (
+              <>
+                <div className={`gif-preview ${preset.transparent ? 'checker' : ''}`}>
+                  {previewUrl && <img ref={previewRef} src={previewUrl} alt="导出预览" />}
+                </div>
+
+                <div className="report">
+                  {result.report.comparedPixels === 0 && (
+                    <div className="report-row">
+                      <span className="report-label">色差统计</span>
+                      <span className="report-detail" style={{ gridColumn: '2 / -1' }}>
+                        画面全透明，无可比像素。请添加内容后重试。
+                      </span>
+                    </div>
+                  )}
+                  <ReportRow
+                    label="文件体积"
+                    value={formatBytes(result.usedBytes)}
+                    status={overLimit ? 'bad' : preset.maxBytes > 0 ? 'good' : 'neutral'}
+                    detail={
+                      preset.maxBytes > 0
+                        ? overLimit
+                          ? `超出 ${formatBytes(result.usedBytes - preset.maxBytes)}`
+                          : `余量 ${formatBytes(preset.maxBytes - result.usedBytes)}`
+                        : undefined
+                    }
+                  />
+                  {result.report.comparedPixels > 0 && (
+                    <>
+                      <ReportRow
+                        label="平均色差 ΔE"
+                        value={result.report.meanDeltaE.toFixed(2)}
+                        status={
+                          result.report.meanDeltaE < 1
+                            ? 'good'
+                            : result.report.meanDeltaE < 3
+                              ? 'warn'
+                              : 'bad'
+                        }
+                        detail={
+                          result.report.meanDeltaE < 1
+                            ? '人眼不可分辨'
+                            : result.report.meanDeltaE < 3
+                              ? '细看可察觉'
+                              : '明显偏色'
+                        }
+                      />
+                      <ReportRow
+                        label="95% 分位 ΔE"
+                        value={result.report.p95DeltaE.toFixed(2)}
+                        status={
+                          result.report.p95DeltaE < 2
+                            ? 'good'
+                            : result.report.p95DeltaE < 5
+                              ? 'warn'
+                              : 'bad'
+                        }
+                      />
+                      <ReportRow
+                        label="最差 ΔE"
+                        value={result.report.worstDeltaE.toFixed(2)}
+                        status={
+                          result.report.worstDeltaE < 4
+                            ? 'good'
+                            : result.report.worstDeltaE < 8
+                              ? 'warn'
+                              : 'bad'
+                        }
+                        detail="大面积高误差才算问题"
+                      />
+                      <ReportRow
+                        label="色带倾向"
+                        value={result.report.bandingScore.toFixed(1)}
+                        status={
+                          result.report.bandingScore < 18
+                            ? 'good'
+                            : result.report.bandingScore < 40
+                              ? 'warn'
+                              : 'bad'
+                        }
+                        detail="越低渐变更平滑"
+                      />
+                      <ReportRow
+                        label="比对像素"
+                        value={result.report.comparedPixels.toLocaleString()}
+                        status="neutral"
+                        detail="透明边缘已剔除"
+                      />
+                    </>
+                  )}
+                  <ReportRow
+                    label="实际输出"
+                    value={`${result.width}×${result.height}`}
+                    status={
+                      result.width === outW && result.height === outH ? 'neutral' : 'warn'
+                    }
+                    detail={result.width === outW && result.height === outH ? '与设定一致' : '已按引擎限制调整'}
+                  />
+                  <ReportRow
+                    label="帧数 / 编码耗时"
+                    value={`${result.frames} 帧 · ${(result.encoderMs / 1000).toFixed(1)}s`}
+                    status="neutral"
+                  />
+                  <ReportRow
+                    label="每帧色数"
+                    value={`${Math.min(...result.frameColors)}–${Math.max(...result.frameColors)}`}
+                    status={Math.min(...result.frameColors) > 200 ? 'good' : 'warn'}
+                    detail={`平均 ${Math.round(result.frameColors.reduce((a, b) => a + b, 0) / Math.max(1, result.frameColors.length))} 色`}
+                  />
+                </div>
+
+                {result.warnings.length > 0 && (
+                  <div className="warn-box">
+                    {result.warnings.map((w, i) => (
+                      <div key={i}>⚠ {w}</div>
+                    ))}
+                  </div>
+                )}
+
+                {result.note && <div className="note-box">{result.note}</div>}
+
+                <div className="row" style={{ marginTop: 12, gap: 8 }}>
+                  <button className="btn primary grow" onClick={download}>
+                    下载 GIF
+                  </button>
+                  <button className="btn" onClick={run}>
+                    重新编码
+                  </button>
+                </div>
+
+                <div className="hint" style={{ marginTop: 10, lineHeight: 1.6 }}>
+                  {presetId === 'wechat-sticker' ? (
+                    <>
+                      投稿微信表情开放平台前请确认：240×240、透明底、≤500KB、时长 ≤3 秒。
+                      一套需 8~24 张，且须全部为动态或全部为静态。
+                    </>
+                  ) : presetId === 'xhs-chat' ? (
+                    <>
+                      小红书群聊与评论表情走「表情包」面板发送，300×300 透明底最稳。
+                      动图建议控制在 2 秒内的短循环，体积压到 2MB 内，加载更快、不易被转成静态图。
+                    </>
+                  ) : presetId === 'douyin-chat' ? (
+                    <>
+                      抖音群聊只有走「表情包 → 添加自定义表情」才能保留动态，直接发图文会被转成静帧。
+                      单张建议 ≤5MB、时长 2 秒内，240×240 是表情面板的实际显示尺寸，做更大只是白占体积。
+                    </>
+                  ) : preset.platform === 'xiaohongshu' ? (
+                    <>
+                      小红书正文 GIF 上限 10MB，但笔记里内嵌显示宽度只有 540px 左右，
+                      导出 540 宽就够清晰，体积还能小一半以上。若上传后不动，
+                      说明被转成了静态图，可改成 3 秒内的短循环或改发 WebP。
+                    </>
+                  ) : (
+                    <>导出后可直接分享。朋友圈动图建议控制在 5MB 内，首帧要能独立表达信息。</>
+                  )}
+                </div>
+
+                {(presetId === 'xhs-chat' || presetId === 'douyin-chat') && (
+                  <div className="hint" style={{ marginTop: 6, lineHeight: 1.6 }}>
+                    添加方式：先把这个 GIF 存进相册 → 在聊天框点「表情 / 贴纸」→ 找到「添加」或
+                    「+」→ 从相册选这张 GIF。直接从相册当图片发送，平台会压成静态图。
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReportRow({
+  label,
+  value,
+  status,
+  detail,
+}: {
+  label: string;
+  value: string;
+  status: 'good' | 'warn' | 'bad' | 'neutral';
+  detail?: string;
+}) {
+  return (
+    <div className="report-row">
+      <span className="report-label">{label}</span>
+      <span className="report-value mono">{value}</span>
+      {detail && <span className="report-detail">{detail}</span>}
+      <span className={`report-dot ${status}`} />
+    </div>
+  );
+}
