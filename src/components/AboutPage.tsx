@@ -51,7 +51,7 @@ export default function AboutPage({ onBack, onEnter }: { onBack: () => void; onE
           <span className="brand-badge">{PROJECT.code}</span>
         </div>
         <div className="row" style={{ gap: 20 }}>
-          <LangToggle className="nav-link as-btn" />
+          <LangToggle />
           <button className="nav-link as-btn" onClick={onBack}>{tr('返回首页')}</button>
           <button className="btn primary" onClick={onEnter}>{tr('进入工作台')}</button>
         </div>

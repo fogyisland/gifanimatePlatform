@@ -35,7 +35,7 @@ console.log('素材: 视频', videoPath, '· 序列帧', framesDir);
 await page.getByRole('button', { name: '进入工作台' }).first().click();
 await page.waitForTimeout(500);
 // 空画布的引导按钮里也有「加小物件」，和左侧标签页重名，这里限定为标签页
-await page.locator('.seg-btn', { hasText: '小物件' }).click();
+await page.locator('.left-panel .seg-btn', { hasText: '小物件' }).click();
 await page.waitForTimeout(400);
 await page.screenshot({ path: `${shots}/2-stickers.png` });
 

@@ -89,8 +89,9 @@ hits = filter(await scan());
 check('英文 · 工作台', hits);
 if (hits.length) report.push(detail(hits));
 
-// 小物件标签页 + 选中一个图层，让右侧面板出全部属性
-await page.locator('.seg-btn').nth(1).click();
+// 小物件标签页 + 选中一个图层，让右侧面板出全部属性。
+// 必须限定在 .left-panel 内：语言按钮也用 .seg-btn，不限定会点到顶栏的语言切换
+await page.locator('.left-panel .seg-btn').nth(1).click();
 await page.waitForTimeout(300);
 await page.locator('.sticker-btn').first().click();
 await page.waitForTimeout(500);
@@ -178,6 +179,29 @@ check(
   `${zhDonate.ratio}（原图 0.734）· ${zhDonate.text}`
 );
 await page.screenshot({ path: join(shots, '4-about-zh.png'), fullPage: true });
+
+/* ---------- 手机宽度：首页语言按钮不能被移动端样式藏掉 ---------- */
+// 移动端有 `.nav-link { display: none }`（为首页锚点导航写的），
+// 语言按钮如果也挂 nav-link 就会被一起藏掉——而它是整站语言的唯一入口。
+const mobile = await browser.newPage({ viewport: { width: 430, height: 900 } });
+await mobile.goto('http://localhost:3000', { waitUntil: 'networkidle' });
+await mobile.waitForTimeout(400);
+const toggle = mobile.locator('.landing-nav .seg').first();
+const visible = await toggle.isVisible();
+const box = await toggle.boundingBox();
+check(
+  '手机宽度 · 首页语言按钮可见',
+  visible ? [] : [{ text: '按钮被隐藏' }],
+  box ? `x=${Math.round(box.x)} 宽 ${Math.round(box.width)}px` : '未找到'
+);
+if (visible) {
+  await mobile.locator('.landing-nav .seg-btn', { hasText: 'EN' }).click();
+  await mobile.waitForTimeout(400);
+  const hero = await mobile.locator('.hero h1').innerText();
+  check('手机宽度 · 点首页按钮整站切英文', /Color-accurate/.test(hero) ? [] : [{ text: hero }], hero.replace(/\s+/g, ' '));
+}
+await mobile.screenshot({ path: join(shots, '5-home-mobile-en.png') });
+await mobile.close();
 
 console.log(report.join('\n'));
 console.log('错误:', errs.length ? errs.join(' | ') : '无');

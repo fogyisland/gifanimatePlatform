@@ -159,7 +159,7 @@ export default function Landing({
           <span className="brand-badge">ColorTrue</span>
         </div>
         <div className="row" style={{ gap: 20 }}>
-          <LangToggle className="nav-link as-btn" />
+          <LangToggle />
           <a href="#why" className="nav-link">{tr('问题成因')}</a>
           <a href="#how" className="nav-link">{tr('技术方案')}</a>
           <a href="#platforms" className="nav-link">{tr('平台规范')}</a>

@@ -121,7 +121,7 @@ await page.screenshot({ path: `${shots}/2-duplicated.png` });
 
 /* ---------- 4. 贴纸 + 换款式 ---------- */
 // 空画布的引导按钮里也有「加小物件」，和左侧标签页重名，这里限定为标签页
-await page.locator('.seg-btn', { hasText: '小物件' }).click();
+await page.locator('.left-panel .seg-btn', { hasText: '小物件' }).click();
 await page.waitForTimeout(300);
 await page.locator('.sticker-btn').filter({ hasText: '星芒' }).first().click();
 await page.waitForTimeout(400);
