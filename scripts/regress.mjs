@@ -34,7 +34,7 @@ const cases = [
 
 for (const c of cases) {
   console.log(`\n===== ${c.label} =====`);
-  await page.getByRole('button', { name: '模板' }).click();
+  await page.getByRole('button', { name: '模板', exact: true }).click();
   await page.waitForTimeout(250);
   await page.locator('.template-card').filter({ hasText: c.template }).first().click();
   await page.waitForTimeout(600);

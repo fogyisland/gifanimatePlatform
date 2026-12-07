@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useEditor, assetStore, uid } from '../store/editor';
 import { PRESETS } from '../lib/presets';
-import type { ImageLayer, StickerLayer, TextLayer, ShapeLayer, Layer } from '../lib/types';
+import type { ImageLayer, Layer } from '../lib/types';
 import { loadImageAsset } from '../lib/assets';
 import { STICKERS, STICKER_GROUPS, stickerThumb } from '../lib/stickers';
+import { makeShapeLayer, makeStickerLayer, makeTextLayer } from '../lib/layerFactory';
 
 type AddTab = 'basic' | 'sticker';
 
@@ -33,62 +34,16 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
   }, []);
 
   const addText = () => {
-    const layer: TextLayer = {
-      id: uid('layer'),
-      name: '文字',
-      type: 'text',
-      visible: true,
-      keyframes: [],
-      base: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
-      text: '双击编辑文字',
-      fontFamily: "'PingFang SC', 'Microsoft YaHei', sans-serif",
-      fontSize: Math.round(scene.width * 0.075),
-      fontWeight: 700,
-      color: '#0f1b2d',
-      align: 'center',
-      lineHeight: 1.3,
-      letterSpacing: 0,
-      typewriter: 0,
-      stroke: null,
-      shadow: null,
-      background: null,
-    };
-    addLayer(layer);
+    addLayer(makeTextLayer(scene.width));
   };
 
   const addShape = (shape: 'rect' | 'ellipse' | 'triangle') => {
-    const layer: ShapeLayer = {
-      id: uid('layer'),
-      name: shape === 'rect' ? '矩形' : shape === 'ellipse' ? '圆形' : '三角形',
-      type: 'shape',
-      visible: true,
-      keyframes: [],
-      base: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
-      shape,
-      width: Math.round(scene.width * 0.22),
-      height: Math.round(scene.width * 0.22),
-      fill: '#1c4ed8',
-      radius: 12,
-    };
-    addLayer(layer);
+    addLayer(makeShapeLayer(scene.width, shape));
   };
 
   const addSticker = (id: string) => {
-    const def = STICKERS.find((s) => s.id === id);
-    if (!def) return;
-    const layer: StickerLayer = {
-      id: uid('layer'),
-      name: def.name,
-      type: 'sticker',
-      visible: true,
-      keyframes: [],
-      base: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
-      stickerId: def.id,
-      size: Math.round(scene.width * 0.2),
-      color: def.color,
-      color2: def.color2,
-    };
-    addLayer(layer);
+    const layer = makeStickerLayer(scene.width, id);
+    if (layer) addLayer(layer);
   };
 
   const addImage = async () => {
@@ -139,9 +94,12 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
   return (
     <div className="panel left-panel">
       <section>
-        <div className="panel-title">平台预设</div>
+        <div className="panel-title" id="preset-label">
+          平台预设
+        </div>
         <select
           className="select"
+          aria-labelledby="preset-label"
           value={presetId}
           onChange={(e) => {
             setPreset(e.target.value);
@@ -254,8 +212,11 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
               {l.keyframes.length > 0 && <span className="layer-kf">{l.keyframes.length}</span>}
               <button
                 className="btn ghost icon"
-                style={{ width: 20, height: 20, opacity: 0.6 }}
-                title="显示/隐藏"
+                // 视觉上仍是 20px，但用负 margin 把可点区域撑到 28px，不挤占图层名
+                style={{ width: 20, height: 20, opacity: 0.6, margin: '-4px -4px -4px 0' }}
+                title={l.visible ? '隐藏图层' : '显示图层'}
+                aria-label={`${l.visible ? '隐藏' : '显示'}图层 ${l.name}`}
+                aria-pressed={l.visible}
                 onClick={(e) => {
                   e.stopPropagation();
                   useEditor.getState().updateLayer(l.id, { visible: !l.visible });

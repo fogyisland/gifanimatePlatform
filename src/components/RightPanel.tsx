@@ -4,6 +4,8 @@ import TransformEditor from './TransformEditor';
 import PaletteView from './PaletteView';
 import MotionPresets from './MotionPresets';
 import { STICKERS, getSticker, stickerThumb } from '../lib/stickers';
+import { px, ratio, tidy } from '../lib/format';
+import Field from './Field';
 
 export default function RightPanel() {
   const scene = useEditor((s) => s.scene);
@@ -38,14 +40,16 @@ export default function RightPanel() {
   return (
     <div className="panel right-panel">
       <div className="panel-title">{titleOf(layer)}</div>
-      <div className="field">
-        <label>名称</label>
-        <input
-          className="input"
-          value={layer.name}
-          onChange={(e) => useEditor.getState().updateLayer(layer.id, { name: e.target.value })}
-        />
-      </div>
+      <Field label="名称">
+        {(id) => (
+          <input
+            id={id}
+            className="input"
+            value={layer.name}
+            onChange={(e) => useEditor.getState().updateLayer(layer.id, { name: e.target.value })}
+          />
+        )}
+      </Field>
 
       <div className="divider" />
       {layer.type === 'text' && <TextProps layer={layer} />}
@@ -89,8 +93,9 @@ function SequenceProps({ layer }: { layer: Extract<Layer, { type: 'sequence' }> 
           <label>显示宽度</label>
           <input
             className="input mono"
+            aria-label="显示宽度"
             type="number"
-            value={layer.width}
+            value={px(layer.width)}
             onChange={(e) => update({ width: Math.max(8, Number(e.target.value) || 8) })}
           />
         </div>
@@ -98,8 +103,9 @@ function SequenceProps({ layer }: { layer: Extract<Layer, { type: 'sequence' }> 
           <label>圆角</label>
           <input
             className="input mono"
+            aria-label="圆角"
             type="number"
-            value={layer.radius}
+            value={px(layer.radius)}
             onChange={(e) => update({ radius: Math.max(0, Number(e.target.value) || 0) })}
           />
         </div>
@@ -108,7 +114,7 @@ function SequenceProps({ layer }: { layer: Extract<Layer, { type: 'sequence' }> 
       {maxOffset > 0 && (
         <div className="field" style={{ marginTop: 8 }}>
           <label>
-            循环起点 <span className="val">{(layer.offsetMs / 1000).toFixed(2)}s</span>
+            循环起点 <span className="val">{tidy(layer.offsetMs / 1000, 2)}s</span>
           </label>
           <input
             type="range"
@@ -150,12 +156,12 @@ function StickerProps({ layer }: { layer: Extract<Layer, { type: 'sticker' }> })
   return (
     <>
       <div className="field">
-        <label>尺寸 <span className="val">{layer.size}px</span></label>
+        <label>尺寸 <span className="val">{px(layer.size)}px</span></label>
         <input
           type="range"
           min={16}
           max={Math.round(sceneW * 1.5)}
-          value={layer.size}
+          value={px(layer.size)}
           onChange={(e) => update({ size: Math.max(8, Number(e.target.value) || 8) })}
         />
       </div>
@@ -165,8 +171,9 @@ function StickerProps({ layer }: { layer: Extract<Layer, { type: 'sticker' }> })
           <input
             className="input"
             type="color"
+            aria-label="主色"
             value={layer.color}
-            style={{ padding: 2, height: 30 }}
+           
             onChange={(e) => update({ color: e.target.value })}
           />
         </div>
@@ -175,8 +182,9 @@ function StickerProps({ layer }: { layer: Extract<Layer, { type: 'sticker' }> })
           <input
             className="input"
             type="color"
+            aria-label="辅色"
             value={layer.color2}
-            style={{ padding: 2, height: 30 }}
+           
             onChange={(e) => update({ color2: e.target.value })}
           />
         </div>
@@ -192,6 +200,8 @@ function StickerProps({ layer }: { layer: Extract<Layer, { type: 'sticker' }> })
             key={s.id}
             className={`sticker-swap-btn ${s.id === layer.stickerId ? 'on' : ''}`}
             title={s.name}
+            aria-label={`换成${s.name}`}
+            aria-pressed={s.id === layer.stickerId}
             onClick={() => swap(s.id, s.color, s.color2)}
           >
             <img src={swapThumbs[s.id]} alt="" />
@@ -232,6 +242,7 @@ function SceneProps() {
           <label>宽度</label>
           <input
             className="input mono"
+            aria-label="画布宽度"
             type="number"
             value={scene.width}
             onChange={(e) => setScene({ width: Math.max(16, Number(e.target.value) || 16) })}
@@ -241,6 +252,7 @@ function SceneProps() {
           <label>高度</label>
           <input
             className="input mono"
+            aria-label="画布高度"
             type="number"
             value={scene.height}
             onChange={(e) => setScene({ height: Math.max(16, Number(e.target.value) || 16) })}
@@ -250,9 +262,12 @@ function SceneProps() {
 
       <div className="row" style={{ marginTop: 8 }}>
         <div className="field grow">
-          <label>帧率 <span className="val">{scene.fps} fps</span></label>
+          <label>
+            帧率 <span className="val">{scene.fps} fps</span>
+          </label>
           <input
             type="range"
+            aria-label="帧率"
             min={4}
             max={30}
             value={scene.fps}
@@ -260,9 +275,12 @@ function SceneProps() {
           />
         </div>
         <div className="field grow">
-          <label>时长 <span className="val">{scene.duration.toFixed(1)}s</span></label>
+          <label>
+            时长 <span className="val">{tidy(scene.duration, 1)}s</span>
+          </label>
           <input
             type="range"
+            aria-label="时长"
             min={0.5}
             max={10}
             step={0.1}
@@ -277,10 +295,11 @@ function SceneProps() {
 
       <div className="divider" />
       <div className="panel-title">背景</div>
-      <div className="row wrap" style={{ gap: 4, marginBottom: 8 }}>
+      <div className="row wrap" style={{ gap: 4, marginBottom: 8 }} role="group" aria-label="背景类型">
         {(['transparent', 'solid', 'linear', 'radial'] as const).map((t) => (
           <button
             key={t}
+            aria-pressed={bg.type === t}
             className={`btn sm ${bg.type === t ? 'primary' : ''}`}
             onClick={() => setBg({ type: t })}
           >
@@ -296,8 +315,9 @@ function SceneProps() {
             <input
               className="input"
               type="color"
+              aria-label={bg.type === 'solid' ? '背景颜色' : '渐变起始色'}
               value={bg.color}
-              style={{ padding: 2, height: 30 }}
+             
               onChange={(e) => setBg({ color: e.target.value })}
             />
           </div>
@@ -307,8 +327,9 @@ function SceneProps() {
               <input
                 className="input"
                 type="color"
+                aria-label="渐变结束色"
                 value={bg.color2}
-                style={{ padding: 2, height: 30 }}
+               
                 onChange={(e) => setBg({ color2: e.target.value })}
               />
             </div>
@@ -318,9 +339,12 @@ function SceneProps() {
 
       {bg.type === 'linear' && (
         <div className="field" style={{ marginTop: 8 }}>
-          <label>角度 <span className="val">{bg.angle}°</span></label>
+          <label>
+            角度 <span className="val">{Math.round(bg.angle)}°</span>
+          </label>
           <input
             type="range"
+            aria-label="渐变角度"
             min={0}
             max={360}
             value={bg.angle}
@@ -342,6 +366,7 @@ function TextProps({ layer }: { layer: TextLayer }) {
         <textarea
           className="input"
           rows={3}
+          aria-label="文字内容"
           value={layer.text}
           style={{ resize: 'vertical', fontFamily: 'inherit' }}
           onChange={(e) => update({ text: e.target.value })}
@@ -353,8 +378,9 @@ function TextProps({ layer }: { layer: TextLayer }) {
           <label>字号</label>
           <input
             className="input mono"
+            aria-label="字号"
             type="number"
-            value={layer.fontSize}
+            value={px(layer.fontSize)}
             onChange={(e) => update({ fontSize: Math.max(6, Number(e.target.value) || 12) })}
           />
         </div>
@@ -362,6 +388,7 @@ function TextProps({ layer }: { layer: TextLayer }) {
           <label>字重</label>
           <select
             className="select"
+            aria-label="字重"
             value={layer.fontWeight}
             onChange={(e) => update({ fontWeight: Number(e.target.value) })}
           >
@@ -380,8 +407,9 @@ function TextProps({ layer }: { layer: TextLayer }) {
           <input
             className="input"
             type="color"
+            aria-label="颜色"
             value={layer.color}
-            style={{ padding: 2, height: 30 }}
+           
             onChange={(e) => update({ color: e.target.value })}
           />
         </div>
@@ -389,6 +417,7 @@ function TextProps({ layer }: { layer: TextLayer }) {
           <label>对齐</label>
           <select
             className="select"
+            aria-label="对齐"
             value={layer.align}
             onChange={(e) => update({ align: e.target.value as TextLayer['align'] })}
           >
@@ -401,9 +430,12 @@ function TextProps({ layer }: { layer: TextLayer }) {
 
       <div className="row" style={{ marginTop: 8 }}>
         <div className="field grow">
-          <label>行高 <span className="val">{layer.lineHeight.toFixed(2)}</span></label>
+          <label>
+            行高 <span className="val">{ratio(layer.lineHeight)}</span>
+          </label>
           <input
             type="range"
+            aria-label="行高"
             min={0.9}
             max={2.2}
             step={0.05}
@@ -412,9 +444,12 @@ function TextProps({ layer }: { layer: TextLayer }) {
           />
         </div>
         <div className="field grow">
-          <label>字距 <span className="val">{layer.letterSpacing}</span></label>
+          <label>
+            字距 <span className="val">{ratio(layer.letterSpacing)}</span>
+          </label>
           <input
             type="range"
+            aria-label="字距"
             min={-5}
             max={20}
             value={layer.letterSpacing}
@@ -425,9 +460,13 @@ function TextProps({ layer }: { layer: TextLayer }) {
 
       <div className="divider" />
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span style={{ fontSize: 12 }}>描边</span>
+        <span style={{ fontSize: 12 }} id="stroke-label">
+          描边
+        </span>
         <button
           className="btn sm"
+          aria-pressed={!!layer.stroke}
+          aria-describedby="stroke-label"
           onClick={() =>
             update({
               stroke: layer.stroke ? null : { color: '#1a1a1a', width: 3 },
@@ -442,14 +481,16 @@ function TextProps({ layer }: { layer: TextLayer }) {
           <input
             className="input grow"
             type="color"
+            aria-label="描边颜色"
             value={layer.stroke.color}
-            style={{ padding: 2, height: 30 }}
+           
             onChange={(e) => update({ stroke: { ...layer.stroke!, color: e.target.value } })}
           />
           <input
             className="input mono"
             style={{ width: 70 }}
             type="number"
+            aria-label="描边粗细"
             min={0}
             max={40}
             value={layer.stroke.width}
@@ -459,9 +500,13 @@ function TextProps({ layer }: { layer: TextLayer }) {
       )}
 
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 8 }}>
-        <span style={{ fontSize: 12 }}>文字底色</span>
+        <span style={{ fontSize: 12 }} id="bg-label">
+          文字底色
+        </span>
         <button
           className="btn sm"
+          aria-pressed={!!layer.background}
+          aria-describedby="bg-label"
           onClick={() =>
             update({
               background: layer.background
@@ -477,6 +522,7 @@ function TextProps({ layer }: { layer: TextLayer }) {
         <div className="row" style={{ marginTop: 6 }}>
           <input
             className="input grow"
+            aria-label="文字底色颜色"
             value={layer.background.color}
             onChange={(e) => update({ background: { ...layer.background!, color: e.target.value } })}
           />
@@ -484,6 +530,7 @@ function TextProps({ layer }: { layer: TextLayer }) {
             className="input mono"
             style={{ width: 70 }}
             type="number"
+            aria-label="文字底色圆角"
             value={layer.background.radius}
             onChange={(e) => update({ background: { ...layer.background!, radius: Number(e.target.value) } })}
           />
@@ -492,10 +539,11 @@ function TextProps({ layer }: { layer: TextLayer }) {
 
       <div className="field" style={{ marginTop: 8 }}>
         <label>
-          打字机动画 <span className="val">{layer.typewriter > 0 ? `${layer.typewriter}s` : '关闭'}</span>
+          打字机动画 <span className="val">{layer.typewriter > 0 ? `${tidy(layer.typewriter, 1)}s` : '关闭'}</span>
         </label>
         <input
           type="range"
+          aria-label="打字机动画时长"
           min={0}
           max={3}
           step={0.1}
@@ -523,7 +571,7 @@ function ImageProps({ layer }: { layer: ImageLayer }) {
         />
       </div>
       <div className="field" style={{ marginTop: 8 }}>
-        <label>圆角 <span className="val">{layer.radius}px</span></label>
+        <label>圆角 <span className="val">{px(layer.radius)}px</span></label>
         <input
           type="range"
           min={0}
@@ -549,6 +597,7 @@ function ShapeProps({ layer }: { layer: ShapeLayer }) {
           <label>宽</label>
           <input
             className="input mono"
+            aria-label="宽"
             type="number"
             value={layer.width}
             onChange={(e) => update({ width: Math.max(2, Number(e.target.value) || 2) })}
@@ -558,8 +607,9 @@ function ShapeProps({ layer }: { layer: ShapeLayer }) {
           <label>高</label>
           <input
             className="input mono"
+            aria-label="高"
             type="number"
-            value={layer.height}
+            value={px(layer.height)}
             onChange={(e) => update({ height: Math.max(2, Number(e.target.value) || 2) })}
           />
         </div>
@@ -570,8 +620,9 @@ function ShapeProps({ layer }: { layer: ShapeLayer }) {
           <input
             className="input"
             type="color"
+            aria-label="填充色"
             value={layer.fill}
-            style={{ padding: 2, height: 30 }}
+           
             onChange={(e) => update({ fill: e.target.value })}
           />
         </div>

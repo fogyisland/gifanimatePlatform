@@ -10,6 +10,8 @@ import {
 } from '../lib/encoder';
 import type { ColorReport } from '../lib/types';
 import { formatBytes } from '../lib/assets';
+import Field from './Field';
+import { tidy } from '../lib/format';
 
 type Phase = 'idle' | 'running' | 'done' | 'error';
 
@@ -178,11 +180,15 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
 
         <div className="export-body">
           <div className="export-settings">
-            <div className="panel-title">编码器</div>
-            <div className="encoder-list">
+            <div className="panel-title" id="encoder-label">
+              编码器
+            </div>
+            <div className="encoder-list" role="radiogroup" aria-labelledby="encoder-label">
               {ENCODERS.map((e) => (
                 <button
                   key={e.id}
+                  role="radio"
+                  aria-checked={encoder === e.id}
                   className={`encoder-card ${encoder === e.id ? 'active' : ''}`}
                   onClick={() => setEncoder(e.id)}
                 >
@@ -196,22 +202,24 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
             </div>
 
             {encoder === 'gifski' && (
-              <div className="field" style={{ marginTop: 12 }}>
-                <label>
-                  编码质量 <span className="val">{quality}</span>
-                </label>
-                <input
-                  type="range"
-                  min={10}
-                  max={100}
-                  value={quality}
-                  onChange={(e) => setQuality(Number(e.target.value))}
-                />
-                <div className="hint">
-                  100 为最高画质。85 是实测的甜点：体积和速度都明显优于 90，画质差异肉眼看不出来。
-                  gifski 会在整段动画上做调色板优化，避免逐帧跳色。
-                </div>
-              </div>
+              <Field style={{ marginTop: 12 }} label="编码质量" value={quality}>
+                {(id) => (
+                  <>
+                    <input
+                      id={id}
+                      type="range"
+                      min={10}
+                      max={100}
+                      value={quality}
+                      onChange={(e) => setQuality(Number(e.target.value))}
+                    />
+                    <div className="hint">
+                      100 为最高画质。85 是实测的甜点：体积和速度都明显优于 90，画质差异肉眼看不出来。
+                      gifski 会在整段动画上做调色板优化，避免逐帧跳色。
+                    </div>
+                  </>
+                )}
+              </Field>
             )}
 
             {encoder !== 'gifski' && (
@@ -225,35 +233,41 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
 
             <div className="panel-title">输出</div>
             <div className="row">
-              <div className="field grow">
-                <label>宽</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  value={outW}
-                  onChange={(e) => setOutW(Math.max(8, Number(e.target.value) || 8))}
-                />
-              </div>
-              <div className="field grow">
-                <label>高</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  value={outH}
-                  onChange={(e) => setOutH(Math.max(8, Number(e.target.value) || 8))}
-                />
-              </div>
-              <div className="field grow">
-                <label>帧率</label>
-                <input
-                  className="input mono"
-                  type="number"
-                  min={2}
-                  max={40}
-                  value={fps}
-                  onChange={(e) => setFps(Math.max(2, Math.min(40, Number(e.target.value) || 12)))}
-                />
-              </div>
+              <Field className="grow" label="宽">
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input mono"
+                    type="number"
+                    value={outW}
+                    onChange={(e) => setOutW(Math.max(8, Number(e.target.value) || 8))}
+                  />
+                )}
+              </Field>
+              <Field className="grow" label="高">
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input mono"
+                    type="number"
+                    value={outH}
+                    onChange={(e) => setOutH(Math.max(8, Number(e.target.value) || 8))}
+                  />
+                )}
+              </Field>
+              <Field className="grow" label="帧率">
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input mono"
+                    type="number"
+                    min={2}
+                    max={40}
+                    value={fps}
+                    onChange={(e) => setFps(Math.max(2, Math.min(40, Number(e.target.value) || 12)))}
+                  />
+                )}
+              </Field>
             </div>
 
             {budgetCheck.ok ? (
@@ -328,6 +342,39 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
               <div className="preview-empty">
                 <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>◇</div>
                 <div className="hint">点击「开始编码」后，这里会显示导出的 GIF，并给出实测色差报告</div>
+                {/* 空白区原本什么都不放，但用户此刻最想知道的是「会导出成什么样」。
+                    把规格提前列出来，能省掉一次「编完才发现尺寸不对」的返工。 */}
+                <dl className="spec-list">
+                  <div>
+                    <dt>输出尺寸</dt>
+                    <dd className="mono">
+                      {outW}×{outH}
+                      {outW !== preset.width || outH !== preset.height ? '（已偏离预设）' : ''}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>帧数与时长</dt>
+                    <dd className="mono">
+                      {plannedFrames} 帧 · {tidy(scene.duration, 1)}s @ {fps}fps
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>体积上限</dt>
+                    <dd className="mono">
+                      {preset.maxBytes > 0
+                        ? `${formatBytes(preset.maxBytes)}${autoFit ? '（自动压到以内）' : '（未启用自动压缩）'}`
+                        : '不限'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>背景</dt>
+                    <dd className="mono">{preset.transparent ? '透明' : '不透明'}</dd>
+                  </div>
+                  <div>
+                    <dt>编码器</dt>
+                    <dd className="mono">{ENCODERS.find((e) => e.id === encoder)?.label}</dd>
+                  </div>
+                </dl>
               </div>
             )}
             {phase === 'running' && (

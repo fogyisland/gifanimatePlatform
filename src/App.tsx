@@ -6,7 +6,8 @@ import Timeline from './components/Timeline';
 import ExportPanel from './components/ExportPanel';
 import ImportPanel from './components/ImportPanel';
 import TemplatePicker from './components/TemplatePicker';
-import AboutPanel from './components/AboutPanel';
+import AboutPage from './components/AboutPage';
+import ShortcutHelp from './components/ShortcutHelp';
 import Landing from './components/Landing';
 import { useEditor } from './store/editor';
 import { loadImageAsset } from './lib/assets';
@@ -14,11 +15,11 @@ import { isImageFile, isVideoFile } from './lib/importMedia';
 import { loadLocal, parseProject, saveLocal, serializeProject } from './lib/project';
 
 export default function App() {
-  const [view, setView] = useState<'landing' | 'editor'>('landing');
+  const [view, setView] = useState<'landing' | 'editor' | 'about'>('landing');
   const [showExport, setShowExport] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
-  const [showAbout, setShowAbout] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [importFiles, setImportFiles] = useState<File[]>([]);
   const [toast, setToast] = useState('');
   const [hasLocal, setHasLocal] = useState(false);
@@ -114,6 +115,20 @@ export default function App() {
         e.preventDefault();
         setShowExport(true);
       }
+      // 输入框里按 Delete 是在删字，不能删图层
+      if (e.key === 'Delete' && !typing) {
+        const id = useEditor.getState().selectedLayerId;
+        if (id) {
+          e.preventDefault();
+          useEditor.getState().removeLayer(id);
+        }
+      }
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        if (!typing) {
+          e.preventDefault();
+          setShowShortcuts((v) => !v);
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -156,19 +171,39 @@ export default function App() {
     if (images.length) notify(`已导入 ${images.length} 张图片`);
   };
 
+  // 用 hash 做最小路由：关于页能被直接链接、刷新后也停在原处，
+  // 不需要为此引入路由库。hashchange 同时覆盖了浏览器前进/后退。
+  useEffect(() => {
+    const sync = () => {
+      const h = window.location.hash.replace(/^#\/?/, '');
+      setView(h === 'about' ? 'about' : h === 'editor' ? 'editor' : 'landing');
+    };
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
+  const go = (next: 'landing' | 'editor' | 'about') => {
+    window.location.hash = next === 'landing' ? '' : next;
+    setView(next);
+  };
+
   if (view === 'landing') {
     return (
       <>
-        <Landing onEnter={() => setView('editor')} onAbout={() => setShowAbout(true)} />
-        {showAbout && <AboutPanel onClose={() => setShowAbout(false)} />}
+        <Landing onEnter={() => go('editor')} onAbout={() => go('about')} />
       </>
     );
+  }
+
+  if (view === 'about') {
+    return <AboutPage onBack={() => go('landing')} onEnter={() => go('editor')} />;
   }
 
   return (
     <div className="app">
       <header className="appbar">
-        <div className="brand" onClick={() => setView('landing')} title="返回首页">
+        <div className="brand" onClick={() => go('landing')} title="返回首页">
           <span className="brand-mark" />
           <span className="brand-name">原色 GIF 工坊</span>
           <span className="brand-badge">ColorTrue</span>
@@ -197,8 +232,16 @@ export default function App() {
           <button className="btn ghost sm" onClick={() => setShowImport(true)}>
             导入素材
           </button>
-          <button className="btn ghost sm" onClick={() => setShowAbout(true)} title="项目与作者信息">
+          <button className="btn ghost sm" onClick={() => go('about')} title="项目与作者信息">
             关于
+          </button>
+          <button
+            className="btn ghost icon"
+            onClick={() => setShowShortcuts(true)}
+            title="键盘快捷键 (?)"
+            aria-label="键盘快捷键"
+          >
+            ?
           </button>
           <button className="btn primary sm" onClick={() => setShowExport(true)}>
             导出 GIF · Ctrl+E
@@ -209,7 +252,11 @@ export default function App() {
       <main className="workspace">
         <LeftPanel onImport={() => setShowImport(true)} />
         <div className="center-col">
-          <Stage onDropFiles={handleDrop} />
+          <Stage
+            onDropFiles={handleDrop}
+            onOpenTemplates={() => setShowTemplates(true)}
+            onOpenImport={() => setShowImport(true)}
+          />
           <Timeline />
         </div>
         <RightPanel />
@@ -217,7 +264,7 @@ export default function App() {
 
       {showExport && <ExportPanel onClose={() => setShowExport(false)} />}
       {showTemplates && <TemplatePicker onClose={() => setShowTemplates(false)} />}
-      {showAbout && <AboutPanel onClose={() => setShowAbout(false)} />}
+      {showShortcuts && <ShortcutHelp onClose={() => setShowShortcuts(false)} />}
       {showImport && (
         <ImportPanel
           key={importFiles.map((f) => f.name).join('|') || 'empty'}

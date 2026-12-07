@@ -3,12 +3,16 @@ import { useEditor, assetStore } from '../store/editor';
 import { drawScene } from '../lib/renderer';
 import { resolveTransform } from '../lib/anim';
 import type { Layer } from '../lib/types';
+import { DEFAULT_STICKER_ID, makeStickerLayer, makeTextLayer } from '../lib/layerFactory';
+import { fixed } from '../lib/format';
 
 interface Props {
   onDropFiles: (files: FileList) => void;
+  onOpenTemplates: () => void;
+  onOpenImport: () => void;
 }
 
-export default function Stage({ onDropFiles }: Props) {
+export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Props) {
   const scene = useEditor((s) => s.scene);
   const time = useEditor((s) => s.time);
   const playing = useEditor((s) => s.playing);
@@ -20,6 +24,16 @@ export default function Stage({ onDropFiles }: Props) {
   const assetsVersion = useEditor((s) => s.assetsVersion);
   const presetId = useEditor((s) => s.presetId);
   const setZoom = useEditor((s) => s.setZoom);
+  const addLayer = useEditor((s) => s.addLayer);
+
+  // 空画布引导按钮：和左侧面板用同一套默认值，避免两处各写一份
+  const addQuick = (kind: 'text' | 'sticker') => {
+    const layer =
+      kind === 'text'
+        ? makeTextLayer(scene.width)
+        : makeStickerLayer(scene.width, DEFAULT_STICKER_ID);
+    if (layer) addLayer(layer);
+  };
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -265,8 +279,24 @@ export default function Stage({ onDropFiles }: Props) {
             <div className="stage-empty-inner">
               <div style={{ fontSize: 26, marginBottom: 8 }}>🎨</div>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>画布是空的</div>
-              <div className="hint" style={{ maxWidth: 260, textAlign: 'center' }}>
-                把图片、视频或 GIF 拖到这里，或用左侧面板添加文字、小物件与模板开始创作
+              <div className="hint" style={{ maxWidth: 280, textAlign: 'center' }}>
+                从下面任选一个起点，或把图片、视频、GIF 直接拖到这里
+              </div>
+              {/* 光有文字提示的话，用户还得自己去左侧找对应按钮。
+                  把最常用的三个动作直接摆在这里，少一次视线跳转。 */}
+              <div className="stage-empty-actions">
+                <button className="btn sm primary" onClick={() => addQuick('text')}>
+                  加文字
+                </button>
+                <button className="btn sm" onClick={() => addQuick('sticker')}>
+                  加小物件
+                </button>
+                <button className="btn sm" onClick={onOpenTemplates}>
+                  套用模板
+                </button>
+                <button className="btn sm" onClick={onOpenImport}>
+                  导入素材
+                </button>
               </div>
             </div>
           </div>
@@ -275,7 +305,7 @@ export default function Stage({ onDropFiles }: Props) {
 
       <div className="stage-status">
         <span className="mono">
-          t = {time.toFixed(2)}s / {scene.duration.toFixed(2)}s
+          t = {fixed(time, 2)}s / {fixed(scene.duration, 2)}s
         </span>
         <span className="mono" style={{ marginLeft: 12 }}>
           {presetId}

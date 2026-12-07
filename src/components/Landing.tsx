@@ -333,56 +333,37 @@ export default function Landing({
         </div>
       </section>
 
-      <section id="about" className="section about-sec">
-        <h2>关于这个项目</h2>
-        <p className="section-sub">
-          {PROJECT.summary}
-        </p>
-        <div className="about-sec-grid">
-          <div className="about-sec-card">
-            <h3>作者</h3>
+      <section className="section about-sec">
+        <div className="about-teaser">
+          <div>
+            <h2 style={{ marginBottom: 8 }}>关于这个项目</h2>
+            <p className="hint" style={{ maxWidth: 620, lineHeight: 1.75 }}>
+              {PROJECT.summary}
+            </p>
+          </div>
+          <div className="about-teaser-side">
             <dl className="about-kv">
-              <dt>姓名</dt>
-              <dd>{AUTHOR.name}</dd>
-              <dt>邮箱</dt>
+              <dt>作者</dt>
               <dd>
-                <a href={`mailto:${AUTHOR.email}`}>{AUTHOR.email}</a>
-              </dd>
-              <dt>GitHub</dt>
-              <dd>
-                <a href={AUTHOR.github} target="_blank" rel="noreferrer">
-                  {AUTHOR.github.replace('https://', '')}
+                {AUTHOR.name}
+                <a href={`mailto:${AUTHOR.email}`} className="foot-mail">
+                  {AUTHOR.email}
                 </a>
               </dd>
-            </dl>
-          </div>
-          <div className="about-sec-card">
-            <h3>仓库与反馈</h3>
-            <dl className="about-kv">
               <dt>仓库</dt>
               <dd>
                 <a href={PROJECT.repo} target="_blank" rel="noreferrer">
                   {PROJECT.repoLabel}
                 </a>
               </dd>
-              <dt>反馈</dt>
-              <dd>
-                <a href={`${PROJECT.repo}/issues`} target="_blank" rel="noreferrer">
-                  提交 Issue
-                </a>
-              </dd>
               <dt>版本</dt>
               <dd className="mono">v{PROJECT.version}</dd>
             </dl>
+            <button className="btn primary" onClick={onAbout}>
+              查看项目详情
+            </button>
           </div>
         </div>
-        <p className="about-sec-note">
-          高质量编码通道使用 gifski-wasm（AGPL-3.0-or-later），备选编码器 gifenc 为 MIT。
-          项目不分发任何字体文件，文字使用系统字体渲染。
-          <button className="link-btn" onClick={onAbout}>
-            查看完整许可与致谢
-          </button>
-        </p>
       </section>
 
       <section className="cta">

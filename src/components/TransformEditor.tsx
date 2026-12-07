@@ -1,6 +1,7 @@
 import { useEditor } from '../store/editor';
 import type { Layer } from '../lib/types';
 import { resolveTransform } from '../lib/anim';
+import { ratio, tidy } from '../lib/format';
 
 export default function TransformEditor({ layer }: { layer: Layer }) {
   const time = useEditor((s) => s.time);
@@ -41,6 +42,7 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
           <input
             className="input mono"
             type="number"
+            aria-label="X 坐标"
             value={Math.round(current.x)}
             onChange={(e) => numChange('x', Number(e.target.value))}
             onBlur={commit}
@@ -51,6 +53,7 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
           <input
             className="input mono"
             type="number"
+            aria-label="Y 坐标"
             value={Math.round(current.y)}
             onChange={(e) => numChange('y', Number(e.target.value))}
             onBlur={commit}
@@ -60,9 +63,12 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
 
       <div className="row" style={{ marginTop: 8 }}>
         <div className="field grow">
-          <label>缩放 <span className="val">{current.scale.toFixed(2)}</span></label>
+          <label>
+            缩放 <span className="val">{ratio(current.scale)}</span>
+          </label>
           <input
             type="range"
+            aria-label="缩放"
             min={0.05}
             max={3}
             step={0.01}
@@ -72,9 +78,12 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
           />
         </div>
         <div className="field grow">
-          <label>旋转 <span className="val">{Math.round(current.rotation)}°</span></label>
+          <label>
+            旋转 <span className="val">{Math.round(current.rotation)}°</span>
+          </label>
           <input
             type="range"
+            aria-label="旋转"
             min={-180}
             max={180}
             value={current.rotation}
@@ -86,9 +95,12 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
 
       <div className="row" style={{ marginTop: 8, gap: 6 }}>
         <div className="field grow">
-          <label>不透明度 <span className="val">{Math.round(current.opacity * 100)}%</span></label>
+          <label>
+            不透明度 <span className="val">{Math.round(current.opacity * 100)}%</span>
+          </label>
           <input
             type="range"
+            aria-label="不透明度"
             min={0}
             max={1}
             step={0.01}
@@ -129,10 +141,11 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
               >
                 ◆
               </button>
-              <span className="mono kf-t">{k.t.toFixed(2)}s</span>
+              <span className="mono kf-t">{tidy(k.t, 2)}s</span>
               <select
                 className="select"
                 style={{ flex: 1, padding: '2px 4px', fontSize: 11 }}
+                aria-label="缓动曲线"
                 value={k.easing}
                 onChange={(e) => updateKeyframe(layer.id, i, { easing: e.target.value as never })}
               >
@@ -143,7 +156,12 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
                 <option value="backOut">回弹</option>
                 <option value="step">阶跃</option>
               </select>
-              <button className="btn ghost icon" style={{ width: 20, height: 20 }} onClick={() => removeKeyframe(layer.id, i)}>
+              <button
+                className="btn ghost icon"
+                style={{ width: 24, height: 24, minHeight: 24 }}
+                aria-label={`删除第 ${i + 1} 个关键帧`}
+                onClick={() => removeKeyframe(layer.id, i)}
+              >
                 ×
               </button>
             </div>
