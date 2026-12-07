@@ -45,7 +45,7 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             aria-label="X 坐标"
             value={Math.round(current.x)}
             onChange={(e) => numChange('x', Number(e.target.value))}
-            onBlur={commit}
+            onFocus={commit}
           />
         </div>
         <div className="field grow">
@@ -56,7 +56,7 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             aria-label="Y 坐标"
             value={Math.round(current.y)}
             onChange={(e) => numChange('y', Number(e.target.value))}
-            onBlur={commit}
+            onFocus={commit}
           />
         </div>
       </div>
@@ -74,7 +74,7 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             step={0.01}
             value={current.scale}
             onChange={(e) => numChange('scale', Number(e.target.value))}
-            onPointerUp={commit}
+            onPointerDown={commit}
           />
         </div>
         <div className="field grow">
@@ -88,7 +88,7 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             max={180}
             value={current.rotation}
             onChange={(e) => numChange('rotation', Number(e.target.value))}
-            onPointerUp={commit}
+            onPointerDown={commit}
           />
         </div>
       </div>
@@ -106,7 +106,7 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             step={0.01}
             value={current.opacity}
             onChange={(e) => numChange('opacity', Number(e.target.value))}
-            onPointerUp={commit}
+            onPointerDown={commit}
           />
         </div>
       </div>
@@ -121,8 +121,8 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
           <button
             className="btn sm"
             onClick={() => {
-              useEditor.getState().updateLayer(layer.id, { keyframes: [] });
               commit();
+              useEditor.getState().updateLayer(layer.id, { keyframes: [] });
             }}
           >
             清除

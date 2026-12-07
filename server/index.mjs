@@ -27,7 +27,30 @@ import { createHash } from 'node:crypto';
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 
-const PORT = Number(process.env.PORT || 3000);
+/**
+ * 解析监听端口。
+ *
+ * 部署平台（Railway / Render / Cloud Run / Heroku）会在运行时注入 PORT，
+ * 所以默认值只在本地开发时生效。这里把非法值拦下来并给出可操作的提示：
+ * 否则 PORT 写错时 Node 会抛 `options.port should be >= 0 and < 65536. Received NaN`，
+ * 一大段堆栈，运维很难一眼看出是配置问题。
+ *
+ * 允许 0：语义是「由系统分配空闲端口」，容器编排里有时会这么用。
+ */
+function resolvePort(raw) {
+  if (raw === undefined || raw === '') return { port: 3000, source: '默认' };
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 65535) {
+    console.error(
+      `PORT 环境变量的值无效：${JSON.stringify(raw)}\n` +
+        `应为 0~65535 的整数（例如 PORT=8080）。已改用默认端口 3000。`
+    );
+    return { port: 3000, source: '默认（PORT 无效）' };
+  }
+  return { port: n, source: 'PORT 环境变量' };
+}
+
+const { port: PORT, source: PORT_SOURCE } = resolvePort(process.env.PORT);
 const HOST = process.env.HOST || '0.0.0.0';
 
 /** 跨源隔离头：SharedArrayBuffer 的前提，也是 gifski 多线程的前提 */
@@ -278,10 +301,31 @@ async function main() {
     });
   });
 
+  // 端口被占用是最常见的启动失败原因。原样抛堆栈的话，运维看到的是
+  // `Error: listen EADDRINUSE`，很难立刻联想到是上一个实例还没退干净。
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `端口 ${PORT} 已被占用。\n` +
+          `请先停掉占用该端口的进程，或换一个端口：PORT=8080 npm start\n` +
+          `Windows 查占用：Get-NetTCPConnection -LocalPort ${PORT} | Select-Object OwningProcess`
+      );
+    } else if (err.code === 'EACCES') {
+      console.error(`没有权限监听端口 ${PORT}（1024 以下需要管理员权限）。请换用更高的端口。`);
+    } else {
+      console.error('服务启动失败:', err.message);
+    }
+    process.exit(1);
+  });
+
   server.listen(PORT, HOST, () => {
-    const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
-    console.log(`原色 GIF 工坊已启动  http://${shown}:${PORT}`);
-    console.log(`构建标识 ${buildId} · ${process.version} · 跨源隔离已开启`);
+    // 0.0.0.0 与 :: 都是「所有网卡」，展示时换成 localhost 才好点开
+    const shown = HOST === '0.0.0.0' || HOST === '::' ? 'localhost' : HOST;
+    const actual = server.address();
+    const realPort = typeof actual === 'object' && actual ? actual.port : PORT;
+    console.log(`原色 GIF 工坊已启动  http://${shown}:${realPort}`);
+    console.log(`监听 ${HOST}:${realPort}（${PORT_SOURCE}）· 构建标识 ${buildId}`);
+    console.log(`${process.version} · 跨源隔离已开启`);
   });
 
   // 容器/进程管理器发来的退出信号，给在途请求一点时间收尾

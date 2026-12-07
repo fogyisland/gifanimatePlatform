@@ -98,6 +98,10 @@ export interface SequenceLayer extends LayerBase {
   radius: number;
   /** 起始偏移（ms）：从序列的哪一毫秒开始循环 */
   offsetMs: number;
+  /** 锐化强度 0~100，0 为关闭。用于改善放大后发虚 */
+  sharpen?: number;
+  /** 透明边缘平滑 0~100，0 为关闭。用于修复 1bit 透明的锯齿 */
+  smoothEdge?: number;
 }
 
 export type Layer = ImageLayer | TextLayer | ShapeLayer | StickerLayer | SequenceLayer;

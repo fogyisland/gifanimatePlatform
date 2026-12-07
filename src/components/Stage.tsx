@@ -154,6 +154,10 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
     }
     selectLayer(hit.id);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    // 按下时就把「改动前」的状态推入历史。
+    // 放到松手时提交的话，setBase 已经把位置改掉了，历史栈顶等于现状，
+    // 用户按第一次撤销会没反应。
+    useEditor.getState().commit();
     dragRef.current = {
       id: hit.id,
       startX: e.clientX,
@@ -182,10 +186,7 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
   };
 
   const endDrag = () => {
-    if (dragRef.current) {
-      dragRef.current = null;
-      useEditor.getState().commit();
-    }
+    dragRef.current = null;
   };
 
   const displayW = scene.width * zoom;

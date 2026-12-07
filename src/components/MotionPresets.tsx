@@ -155,9 +155,10 @@ export default function MotionPresets({ layer }: { layer: Layer }) {
   const commit = useEditor((s) => s.commit);
 
   const apply = (m: MotionPreset) => {
+    // 先提交改动前的状态，再改：反过来的话历史栈顶等于现状，撤销要按两次
+    commit();
     const kfs = m.build(scene.duration, layer.base);
     updateLayer(layer.id, { keyframes: kfs });
-    commit();
   };
 
   const groups: MotionPreset['group'][] = ['入场', '强调', '持续', '出场'];

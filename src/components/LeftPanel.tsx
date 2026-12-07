@@ -20,7 +20,6 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
   const moveLayer = useEditor((s) => s.moveLayer);
   const assetsVersion = useEditor((s) => s.assetsVersion);
   const reset = useEditor((s) => s.reset);
-  const commit = useEditor((s) => s.commit);
 
   const [tab, setTab] = useState<AddTab>('basic');
   const [query, setQuery] = useState('');
@@ -109,8 +108,8 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
           aria-labelledby="preset-label"
           value={presetId}
           onChange={(e) => {
+            // setPreset 自己会推历史，这里不能再 commit，否则撤销要按两次
             setPreset(e.target.value);
-            commit();
           }}
         >
           {PRESETS.map((p) => (

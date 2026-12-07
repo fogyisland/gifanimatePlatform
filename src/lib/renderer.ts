@@ -1,6 +1,7 @@
 import type { Asset, Layer, Scene, SequenceLayer } from './types';
 import { resolveTransform, typewriterCount } from './anim';
 import { drawSticker } from './stickers';
+import { enhanceFrame, needsEnhance } from './enhance';
 
 export interface RenderOptions {
   /** 时间（秒） */
@@ -87,6 +88,43 @@ function sequenceFrameCanvases(layer: SequenceLayer): HTMLCanvasElement[] {
   return cached;
 }
 
+/**
+ * 增强后的帧画布缓存。
+ *
+ * 比原始缓存多一层「参数」维度：锐化/边缘平滑的数值一变就得重算，
+ * 用同一个键存会拿到旧结果，滑块拖动时看起来完全没反应。
+ *
+ * 每个 frames 数组只保留**最近一组**参数的缓存：
+ * 拖滑块会连续产生几十组参数，全留着等于把整段序列复制几十份，
+ * 直接打爆 256MB 的帧内存预算。
+ */
+const ENHANCED_CACHE = new WeakMap<
+  ImageData[],
+  { key: string; map: Map<number, HTMLCanvasElement> }
+>();
+
+function enhancedFrameCanvas(layer: SequenceLayer, idx: number): HTMLCanvasElement {
+  const sharpen = layer.sharpen ?? 0;
+  const smoothEdge = layer.smoothEdge ?? 0;
+  const key = `${sharpen}:${smoothEdge}`;
+
+  let slot = ENHANCED_CACHE.get(layer.frames);
+  if (!slot || slot.key !== key) {
+    slot = { key, map: new Map() };
+    ENHANCED_CACHE.set(layer.frames, slot);
+  }
+  const hit = slot.map.get(idx);
+  if (hit) return hit;
+
+  const img = enhanceFrame(layer.frames[idx], { sharpen, smoothEdge });
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  c.getContext('2d')!.putImageData(img, 0, 0);
+  slot.map.set(idx, c);
+  return c;
+}
+
 /** 按时间定位序列当前应显示的帧 */
 function sequenceFrameIndex(layer: SequenceLayer, time: number): number {
   const total = layer.totalMs || 1;
@@ -142,9 +180,12 @@ function drawLayer(
   } else if (layer.type === 'sequence') {
     const w = layer.width;
     const h = (layer.srcHeight / layer.srcWidth) * w;
-    const canvases = sequenceFrameCanvases(layer);
     const idx = sequenceFrameIndex(layer, time);
-    const c = canvases[Math.min(idx, canvases.length - 1)];
+    const clamped = Math.min(idx, layer.frames.length - 1);
+    // 开增强时走增强缓存，否则直接用原始帧画布
+    const c = needsEnhance({ sharpen: layer.sharpen ?? 0, smoothEdge: layer.smoothEdge ?? 0 })
+      ? enhancedFrameCanvas(layer, clamped)
+      : sequenceFrameCanvases(layer)[clamped];
     if (c) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';

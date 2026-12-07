@@ -1,4 +1,5 @@
 import { useEditor } from '../store/editor';
+import { getPreset } from '../lib/presets';
 import type { ImageLayer, Layer, ShapeLayer, TextLayer } from '../lib/types';
 import TransformEditor from './TransformEditor';
 import PaletteView from './PaletteView';
@@ -84,7 +85,10 @@ const SOURCE_HINT = {
 
 function SequenceProps({ layer }: { layer: Extract<Layer, { type: 'sequence' }> }) {
   const update = (patch: Partial<typeof layer>) => useEditor.getState().updateLayer(layer.id, patch);
+  const commit = useEditor((s) => s.commit);
   const maxOffset = Math.max(0, layer.totalMs - 120);
+  // 边缘平滑只有合成到不透明背景上才看得出效果，透明导出会被重新二值化
+  const presetTransparent = useEditor((s) => getPreset(s.presetId).transparent);
 
   return (
     <>
@@ -123,9 +127,57 @@ function SequenceProps({ layer }: { layer: Extract<Layer, { type: 'sequence' }> 
             step={20}
             value={Math.min(layer.offsetMs, maxOffset)}
             onChange={(e) => update({ offsetMs: Number(e.target.value) })}
+            onPointerDown={commit}
           />
         </div>
       )}
+
+      <div className="divider" />
+      <div className="panel-title">画质增强</div>
+
+      <div className="field">
+        <label>
+          锐化 <span className="val">{layer.sharpen ? layer.sharpen : '关闭'}</span>
+        </label>
+        <input
+          type="range"
+          aria-label="锐化强度"
+          min={0}
+          max={100}
+          step={5}
+          value={layer.sharpen ?? 0}
+          onChange={(e) => update({ sharpen: Number(e.target.value) })}
+          onPointerDown={commit}
+        />
+      </div>
+
+      <div className="field" style={{ marginTop: 8 }}>
+        <label>
+          边缘平滑 <span className="val">{layer.smoothEdge ? layer.smoothEdge : '关闭'}</span>
+        </label>
+        <input
+          type="range"
+          aria-label="透明边缘平滑强度"
+          min={0}
+          max={100}
+          step={5}
+          value={layer.smoothEdge ?? 0}
+          onChange={(e) => update({ smoothEdge: Number(e.target.value) })}
+          onPointerDown={commit}
+        />
+      </div>
+
+      <div className="hint" style={{ marginTop: 6 }}>
+        {layer.sharpen || layer.smoothEdge ? (
+          <>
+            锐化提升边缘对比，改善放大后发虚；边缘平滑把 GIF 的 1bit 硬边还原成柔和过渡。
+            {presetTransparent ? '' : '当前预设为不透明背景，边缘平滑的效果能完整保留。'}
+            {layer.sharpen && layer.sharpen > 70 ? ' 锐化偏高可能出现白边，建议 40~60。' : ''}
+          </>
+        ) : (
+          '素材发虚或边缘有锯齿时开启。只会影响显示与导出，不会改动原始帧。'
+        )}
+      </div>
 
       <div className="hint" style={{ marginTop: 8 }}>
         源尺寸 {layer.srcWidth}×{layer.srcHeight} · {layer.frames.length} 帧 ·{' '}

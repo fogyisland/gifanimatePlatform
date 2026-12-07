@@ -375,6 +375,14 @@ export const useEditor = create<EditorState>((set, get) => {
         };
       }),
 
+    /**
+     * 提交一次历史快照。
+     *
+     * 推入的是「调用时的当前状态」，所以必须在改动**之前**调用。
+     * 滑块类控件要绑在 onPointerDown 而不是 onPointerUp：
+     * 绑在松手时，onChange 已经把状态改掉了，历史栈顶就等于现状，
+     * 用户按第一次撤销会毫无反应，要按第二次才回退——实测确认过。
+     */
     commit: () =>
       set((st) => ({ history: [...st.history, snapshot()].slice(-MAX_HISTORY), future: [] })),
 
