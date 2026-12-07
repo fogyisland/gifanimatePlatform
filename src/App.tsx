@@ -14,7 +14,10 @@ import { loadImageAsset } from './lib/assets';
 import { isImageFile, isVideoFile } from './lib/importMedia';
 import { loadLocal, parseProject, saveLocal, serializeProject } from './lib/project';
 import { tr } from './lib/i18n';
+import { useMode } from './lib/mode';
 import LangToggle from './components/LangToggle';
+import ModeToggle from './components/ModeToggle';
+import StepsBar from './components/StepsBar';
 
 export default function App() {
   const [view, setView] = useState<'landing' | 'editor' | 'about'>('landing');
@@ -25,6 +28,8 @@ export default function App() {
   const [importFiles, setImportFiles] = useState<File[]>([]);
   const [toast, setToast] = useState('');
   const [hasLocal, setHasLocal] = useState(false);
+  const mode = useMode();
+  const simple = mode === 'simple';
   const undo = useEditor((s) => s.undo);
   const redo = useEditor((s) => s.redo);
   const history = useEditor((s) => s.history);
@@ -207,7 +212,10 @@ export default function App() {
           <button className="btn ghost sm" onClick={undo} disabled={!history.length} title={tr('撤销 Ctrl+Z')}>{tr('↶ 撤销')}</button>
           <button className="btn ghost sm" onClick={redo} disabled={!future.length} title={tr('重做 Ctrl+Shift+Z')}>{tr('↷ 重做')}</button>
           <div className="appbar-sep" />
-          <button className="btn ghost sm" onClick={() => setShowTemplates(true)}>{tr('模板')}</button>
+          {/* 简单版把「模板 / 导入素材」收进左侧「添加内容」里，顶栏只留必要项 */}
+          {!simple && (
+            <button className="btn ghost sm" onClick={() => setShowTemplates(true)}>{tr('模板')}</button>
+          )}
           <div className="dropdown">
             <button className="btn ghost sm">{tr('工程 ▾')}</button>
             <div className="dropdown-menu">
@@ -217,32 +225,43 @@ export default function App() {
               <button onClick={openProject}>{tr('打开 .json')}</button>
             </div>
           </div>
-          <button className="btn ghost sm" onClick={() => setShowImport(true)}>{tr('导入素材')}</button>
+          {!simple && (
+            <button className="btn ghost sm" onClick={() => setShowImport(true)}>{tr('导入素材')}</button>
+          )}
           <button className="btn ghost sm" onClick={() => go('about')} title={tr('项目与作者信息')}>{tr('关于')}</button>
           <LangToggle />
-          <button
-            className="btn ghost icon"
-            onClick={() => setShowShortcuts(true)}
-            title={tr('键盘快捷键 (?)')}
-            aria-label={tr('键盘快捷键')}
-          >
-            ?
-          </button>
+          <ModeToggle />
+          {!simple && (
+            <button
+              className="btn ghost icon"
+              onClick={() => setShowShortcuts(true)}
+              title={tr('键盘快捷键 (?)')}
+              aria-label={tr('键盘快捷键')}
+            >
+              ?
+            </button>
+          )}
           <button className="btn primary sm" onClick={() => setShowExport(true)}>{tr('导出 GIF · Ctrl+E')}</button>
         </div>
       </header>
 
+      {simple && <StepsBar />}
+
+      {/* 窄屏提示：手机上三栏工作台放不下，直接看会以为界面坏了。
+          样式表里同时把顶栏和工作区改成可横向滚动，至少保证每个按钮都够得到 */}
+      <div className="narrow-note">{tr('工作台需要较宽的屏幕，建议用电脑浏览器打开；也可以左右滑动使用全部功能')}</div>
+
       <main className="workspace">
-        <LeftPanel onImport={() => setShowImport(true)} />
+        <LeftPanel simple={simple} onImport={() => setShowImport(true)} onTemplates={() => setShowTemplates(true)} />
         <div className="center-col">
           <Stage
             onDropFiles={handleDrop}
             onOpenTemplates={() => setShowTemplates(true)}
             onOpenImport={() => setShowImport(true)}
           />
-          <Timeline />
+          <Timeline simple={simple} />
         </div>
-        <RightPanel />
+        <RightPanel simple={simple} />
       </main>
 
       {showExport && <ExportPanel onClose={() => setShowExport(false)} />}

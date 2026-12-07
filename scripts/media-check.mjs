@@ -3,6 +3,7 @@
  */
 import { chromium } from 'playwright-core';
 import { mkdir, rm } from 'node:fs/promises';
+import { useProMode } from './lib-mode.mjs';
 
 const shots = 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\colortrue-media';
 await rm(shots, { recursive: true, force: true });
@@ -14,6 +15,8 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
 });
 const page = await browser.newPage({ viewport: { width: 1600, height: 960 } });
+// 要给小物件套动画预设，只有专业版有
+await useProMode(page);
 const errs = [];
 page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
 page.on('console', (m) => {

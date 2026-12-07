@@ -3,7 +3,7 @@ import { useEditor } from '../store/editor';
 import { fixed, tidy } from '../lib/format';
 import { tr } from '../lib/i18n';
 
-export default function Timeline() {
+export default function Timeline({ simple = false }: { simple?: boolean }) {
   const scene = useEditor((s) => s.scene);
   const time = useEditor((s) => s.time);
   const playing = useEditor((s) => s.playing);
@@ -58,13 +58,14 @@ export default function Timeline() {
         setTime(Math.max(0, time - 1 / scene.fps));
       } else if (e.key === 'ArrowRight') {
         setTime(Math.min(scene.duration, time + 1 / scene.fps));
-      } else if (e.key === 'k' && selectedId) {
+      } else if (e.key === 'k' && selectedId && !simple) {
+        // 简单版没有插帧入口，快捷键也不该偷偷生效
         addKeyframe(selectedId);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [time, scene.fps, scene.duration, togglePlay, setTime, selectedId, addKeyframe]);
+  }, [time, scene.fps, scene.duration, togglePlay, setTime, selectedId, addKeyframe, simple]);
 
   const pct = (time / scene.duration) * 100;
   const frameCount = Math.max(2, Math.round(scene.duration * scene.fps));
@@ -85,21 +86,27 @@ export default function Timeline() {
         >
           {playing ? '❚❚' : '▶'}
         </button>
-        <button className="btn ghost icon" onClick={() => setTime(0)} title={tr('回到开头')} aria-label={tr('回到开头')}>
-          ⏮
-        </button>
+        {!simple && (
+          <button className="btn ghost icon" onClick={() => setTime(0)} title={tr('回到开头')} aria-label={tr('回到开头')}>
+            ⏮
+          </button>
+        )}
         <div className="time-readout mono" aria-live="off">
           {fixed(time, 2)}
           <span style={{ color: 'var(--text-faint)' }}> / {fixed(scene.duration, 2)}s</span>
         </div>
         <span className="tag">{frameCount} {tr('帧')}</span>
-        <span className="tag">{scene.fps} fps</span>
-        <button
-          className="btn sm"
-          onClick={() => selectedId && addKeyframe(selectedId)}
-          disabled={!selectedId}
-          title={selectedId ? tr('在当前位置插入关键帧 (K)') : tr('先选中一个图层')}
-        >{tr('◆ 插帧')}</button>
+        {!simple && <span className="tag">{scene.fps} fps</span>}
+        {/* 简单版只留「播放 + 进度」：关键帧是专业版的东西，
+            但用户仍然需要看到动画动起来，所以轨道保留、插帧和关键帧标记藏掉 */}
+        {!simple && (
+          <button
+            className="btn sm"
+            onClick={() => selectedId && addKeyframe(selectedId)}
+            disabled={!selectedId}
+            title={selectedId ? tr('在当前位置插入关键帧 (K)') : tr('先选中一个图层')}
+          >{tr('◆ 插帧')}</button>
+        )}
       </div>
 
       <div className="timeline-body">
@@ -160,7 +167,7 @@ export default function Timeline() {
             </div>
           )}
 
-          {allKfs.map((k, i) => (
+          {!simple && allKfs.map((k, i) => (
             <button
               key={i}
               className={`kf-mark ${k.sel ? 'sel' : ''}`}

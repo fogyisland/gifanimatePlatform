@@ -162,6 +162,9 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
 
   const plannedFrames = planFrameCount(scene.duration, fps);
   const budgetCheck = checkFrameBudget(outW, outH, plannedFrames);
+  // 画布上没有任何可见图层时不许编码：否则会安静地产出一个「只有背景」的 GIF，
+  // 质检报告还全是绿点，用户只会以为工具坏了，或者把空 GIF 发出去。
+  const visibleLayers = scene.layers.filter((l) => l.visible).length;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -293,13 +296,21 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
               className="btn primary"
               style={{ width: '100%', marginTop: 14, padding: '9px 0' }}
               onClick={run}
-              disabled={phase === 'running' || !budgetCheck.ok}
-              title={budgetCheck.ok ? undefined : budgetCheck.message}
+              disabled={phase === 'running' || !budgetCheck.ok || visibleLayers === 0}
+              title={
+                visibleLayers === 0
+                  ? tr('画布还没有内容')
+                  : budgetCheck.ok
+                    ? undefined
+                    : budgetCheck.message
+              }
             >
               {phase === 'running' ? (
                 <>
                   <span className="spin">◌</span> {progress.phase} {(progress.p * 100).toFixed(0)}%
                 </>
+              ) : visibleLayers === 0 ? (
+                tr('画布还没有内容 · 先加点东西')
               ) : budgetCheck.ok ? (
                 tr('开始编码')
               ) : (

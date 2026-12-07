@@ -85,8 +85,17 @@ check('英文 · 页面标题', CJK.test(title) ? [{ text: title }] : [], title)
 /* ---------- 工作台 ---------- */
 await page.getByRole('button', { name: 'Open the studio' }).first().click();
 await page.waitForTimeout(600);
+// 默认是简单版：先在简单版下扫一遍，再切到专业版扫一遍。
+// 两个模式共用同一份工程数据，但可见文案不同，必须都验证。
 hits = filter(await scan());
-check('英文 · 工作台', hits);
+check('英文 · 工作台 · 简单版', hits);
+if (hits.length) report.push(detail(hits));
+await page.screenshot({ path: join(shots, '2a-editor-simple-en.png') });
+
+await page.locator('.appbar .mode-seg .seg-btn', { hasText: 'Pro' }).click();
+await page.waitForTimeout(500);
+hits = filter(await scan());
+check('英文 · 工作台 · 专业版', hits);
 if (hits.length) report.push(detail(hits));
 
 // 小物件标签页 + 选中一个图层，让右侧面板出全部属性。

@@ -740,4 +740,28 @@ export const EN: Record<string, string> = {
   /* ---------------- 快捷键面板 ---------------- */
   '播放与时间': 'Playback & time',
   '画布': 'Canvas',
+
+  /* ---------------- 简单版 / 专业版 ---------------- */
+  '简单': 'Simple',
+  '专业': 'Pro',
+  '切换模式': 'Switch mode',
+  '三步做出 GIF': 'Three steps to a GIF',
+  '加内容': 'Add content',
+  '拖动调整': 'Drag to adjust',
+  '左侧点一下，或直接拖文件进来': 'Click on the left, or drop files here',
+  '在画布上拖动图层，右侧改文字和颜色': 'Drag layers on the canvas; edit text and color on the right',
+  '右上角导出，尺寸体积自动合规': 'Export from the top right — size and weight are compliant automatically',
+  '左侧加内容：文字、图片、小物件、模板，或直接导入 GIF / 视频':
+    'Add content on the left: text, images, stickers, templates, or import a GIF / video',
+  '在画布上拖动图层，右侧改文字、颜色和大小':
+    'Drag layers on the canvas; edit text, color and size on the right',
+  '右上角导出，尺寸、体积、透明底自动合规':
+    'Export from the top right — size, weight and transparency are compliant automatically',
+  '需要关键帧、动画预设、调色板、画质增强？':
+    'Need keyframes, motion presets, the palette or quality enhancement?',
+  '切到专业版': 'Switch to Pro',
+  '画布还没有内容': 'The canvas is empty',
+  '画布还没有内容 · 先加点东西': 'Canvas is empty · add something first',
+  '工作台需要较宽的屏幕，建议用电脑浏览器打开；也可以左右滑动使用全部功能':
+    'The studio needs a wider screen — a desktop browser is recommended; you can also swipe sideways to reach everything',
 };

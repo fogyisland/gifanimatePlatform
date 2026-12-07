@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import { stat, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { useProMode } from './lib-mode.mjs';
 
 const browser = await chromium.launch({
   executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -12,6 +13,8 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
 });
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 960 }, acceptDownloads: true });
+// 回归要覆盖时间轴、关键帧、动画预设，这些只有专业版有
+await useProMode(ctx);
 const page = await ctx.newPage();
 const errs = [];
 page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));

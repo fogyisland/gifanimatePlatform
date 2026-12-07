@@ -127,6 +127,13 @@ textarea {
   background: var(--bg-3);
   color: var(--text);
 }
+/* 开关型按钮（「参考线」这类）的按下态。此前组件上挂了 .active 但样式表里没有
+   这条规则，开和关看起来一模一样，用户点了不知道有没有生效 */
+.btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(28, 78, 216, 0.32);
+}
 .btn.sm {
   /* 28px：低于这个高度在触屏上会频繁点偏 */
   min-height: 28px;
@@ -397,6 +404,145 @@ input[type='range']::-moz-range-thumb {
   flex: 1;
   min-height: 0;
   display: flex;
+}
+
+/* ==================== 简单版：三步引导条 ==================== */
+
+.steps-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  min-width: 0;
+}
+
+.step-n {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text-faint);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+
+/* 已完成的步骤：编号变实心但不抢注意力 */
+.step.done .step-n {
+  color: var(--accent);
+  border-color: rgba(28, 78, 216, 0.32);
+  background: var(--accent-soft);
+}
+
+.step.on {
+  background: var(--bg-2);
+  border-color: rgba(28, 78, 216, 0.28);
+}
+.step.on .step-n {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.step-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  min-width: 0;
+}
+.step-text b {
+  font-size: 12px;
+  font-weight: 600;
+}
+.step-hint {
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 窄屏：提示文字放不下就收起来，只留编号和标题 */
+
+@media (max-width: 1180px) {
+  .step-hint {
+    display: none;
+  }
+}
+
+/* ==================== 窄屏：工作台放不下时 ==================== */
+
+.narrow-note {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .narrow-note {
+    display: block;
+    flex: none;
+    padding: 7px 14px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--warn);
+    background: #fdf6ef;
+    border-bottom: 1px solid #f0dcc6;
+  }
+  /* 原来 .app 是 overflow:hidden，窄屏下被裁掉的按钮（导出、模式开关）完全够不到。
+     改成可横向滚动：内容依然挤，但至少每个控件都能滚到 */
+  .appbar {
+    overflow-x: auto;
+  }
+  .workspace {
+    overflow: auto;
+  }
+  .steps-bar {
+    overflow-x: auto;
+  }
+}
+
+/* ==================== 简单版：右栏提示 ==================== */
+
+.simple-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.simple-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.pro-hint {
+  margin-top: 14px;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
 }
 
 .panel {

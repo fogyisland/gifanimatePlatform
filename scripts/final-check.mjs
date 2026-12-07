@@ -6,6 +6,7 @@
  */
 import { chromium } from 'playwright-core';
 import { mkdir, rm } from 'node:fs/promises';
+import { useProMode } from './lib-mode.mjs';
 
 const BASE = process.env.BASE || 'http://localhost:3000';
 const shots = 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\colortrue-final';
@@ -18,6 +19,8 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
 });
 const page = await browser.newPage({ viewport: { width: 1600, height: 960 } });
+// 交付验收走的是完整工作台（含时间轴与动画预设），固定用专业版
+await useProMode(page);
 const errs = [];
 page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
 page.on('console', (m) => {

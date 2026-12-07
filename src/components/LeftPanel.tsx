@@ -9,7 +9,16 @@ import { tr } from '../lib/i18n';
 
 type AddTab = 'basic' | 'sticker';
 
-export default function LeftPanel({ onImport }: { onImport: () => void }) {
+export default function LeftPanel({
+  simple = false,
+  onImport,
+  onTemplates,
+}: {
+  /** 简单版：只留「加内容 + 图层」，去掉形状、素材库、清空画布和图层排序 */
+  simple?: boolean;
+  onImport: () => void;
+  onTemplates: () => void;
+}) {
   const presetId = useEditor((s) => s.presetId);
   const setPreset = useEditor((s) => s.setPreset);
   const scene = useEditor((s) => s.scene);
@@ -155,12 +164,23 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
               <span className="add-icon">T</span>{tr('文字')}</button>
             <button className="add-btn" onClick={addImage}>
               <span className="add-icon">▣</span>{tr('图片')}</button>
-            <button className="add-btn" onClick={() => addShape('rect')}>
-              <span className="add-icon">▭</span>{tr('矩形')}</button>
-            <button className="add-btn" onClick={() => addShape('ellipse')}>
-              <span className="add-icon">◯</span>{tr('圆形')}</button>
-            <button className="add-btn" onClick={() => addShape('triangle')}>
-              <span className="add-icon">△</span>{tr('三角')}</button>
+            {/* 简单版只留四个入口：文字、图片、模板、导入。形状属于「要精确控制版面」的需求，
+                留给专业版；这里少三个按钮，新用户第一眼看到的东西少一半 */}
+            {!simple && (
+              <>
+                <button className="add-btn" onClick={() => addShape('rect')}>
+                  <span className="add-icon">▭</span>{tr('矩形')}</button>
+                <button className="add-btn" onClick={() => addShape('ellipse')}>
+                  <span className="add-icon">◯</span>{tr('圆形')}</button>
+                <button className="add-btn" onClick={() => addShape('triangle')}>
+                  <span className="add-icon">△</span>{tr('三角')}</button>
+              </>
+            )}
+            {/* 专业版顶栏已有「模板」，这里只在简单版出现，避免同一屏两个入口 */}
+            {simple && (
+              <button className="add-btn" onClick={onTemplates}>
+                <span className="add-icon">▤</span>{tr('模板')}</button>
+            )}
             <button className="add-btn accent" onClick={onImport}>
               <span className="add-icon">⇪</span>{tr('导入素材')}</button>
           </div>
@@ -252,19 +272,23 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
 
         {selectedId && (
           <div className="row" style={{ marginTop: 8, gap: 4 }}>
-            <button className="btn sm grow" onClick={() => moveLayer(selectedId, 1)} title={tr('上移')}>
-              ↑
-            </button>
-            <button className="btn sm grow" onClick={() => moveLayer(selectedId, -1)} title={tr('下移')}>
-              ↓
-            </button>
-            <button className="btn sm grow" onClick={() => duplicateLayer(selectedId)}>{tr('复制')}</button>
+            {!simple && (
+              <>
+                <button className="btn sm grow" onClick={() => moveLayer(selectedId, 1)} title={tr('上移')}>
+                  ↑
+                </button>
+                <button className="btn sm grow" onClick={() => moveLayer(selectedId, -1)} title={tr('下移')}>
+                  ↓
+                </button>
+                <button className="btn sm grow" onClick={() => duplicateLayer(selectedId)}>{tr('复制')}</button>
+              </>
+            )}
             <button className="btn sm grow" onClick={() => removeLayer(selectedId)}>{tr('删除')}</button>
           </div>
         )}
       </section>
 
-      {assets.length > 0 && (
+      {!simple && assets.length > 0 && (
         <>
           <div className="divider" />
           <section>
@@ -299,8 +323,12 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
         </>
       )}
 
-      <div className="divider" />
-      <button className="btn ghost sm" onClick={reset} style={{ color: 'var(--text-faint)' }}>{tr('清空画布')}</button>
+      {!simple && (
+        <>
+          <div className="divider" />
+          <button className="btn ghost sm" onClick={reset} style={{ color: 'var(--text-faint)' }}>{tr('清空画布')}</button>
+        </>
+      )}
     </div>
   );
 }

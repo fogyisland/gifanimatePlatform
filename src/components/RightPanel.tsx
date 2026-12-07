@@ -8,8 +8,9 @@ import { STICKERS, getSticker, stickerThumb } from '../lib/stickers';
 import { px, ratio, tidy } from '../lib/format';
 import Field from './Field';
 import { tr } from '../lib/i18n';
+import { setMode } from '../lib/mode';
 
-export default function RightPanel() {
+export default function RightPanel({ simple = false }: { simple?: boolean }) {
   const scene = useEditor((s) => s.scene);
   const selectedId = useEditor((s) => s.selectedLayerId);
   const layer = scene.layers.find((l) => l.id === selectedId) ?? null;
@@ -17,9 +18,15 @@ export default function RightPanel() {
   if (!layer) {
     return (
       <div className="panel right-panel">
-        <SceneProps />
-        <div className="divider" />
-        <PaletteView />
+        {simple ? (
+          <SimpleHint />
+        ) : (
+          <>
+            <SceneProps />
+            <div className="divider" />
+            <PaletteView />
+          </>
+        )}
       </div>
     );
   }
@@ -65,14 +72,47 @@ export default function RightPanel() {
       {layer.type === 'sticker' && <StickerProps layer={layer} />}
       {layer.type === 'sequence' && <SequenceProps layer={layer} />}
 
-      <div className="divider" />
-      <MotionPresets layer={layer} />
+      {/* 简单版到「内容 / 颜色 / 大小」为止。动画预设、变换数值、关键帧列表、
+          调色板都是「要精确控制」时才需要的，留给专业版 */}
+      {!simple && (
+        <>
+          <div className="divider" />
+          <MotionPresets layer={layer} />
 
-      <div className="divider" />
-      <TransformEditor layer={layer} />
+          <div className="divider" />
+          <TransformEditor layer={layer} />
 
-      <div className="divider" />
-      <PaletteView />
+          <div className="divider" />
+          <PaletteView />
+        </>
+      )}
+
+      {simple && <ProHint />}
+    </div>
+  );
+}
+
+/** 简单版未选中图层时的右栏：不摆画布设置和调色板，只说清下一步 */
+function SimpleHint() {
+  return (
+    <div className="simple-hint">
+      <div className="panel-title">{tr('三步做出 GIF')}</div>
+      <ol className="simple-steps">
+        <li>{tr('左侧加内容：文字、图片、小物件、模板，或直接导入 GIF / 视频')}</li>
+        <li>{tr('在画布上拖动图层，右侧改文字、颜色和大小')}</li>
+        <li>{tr('右上角导出，尺寸、体积、透明底自动合规')}</li>
+      </ol>
+      <ProHint />
+    </div>
+  );
+}
+
+/** 告诉用户「还有更多」，否则他不知道专业版的存在 */
+function ProHint() {
+  return (
+    <div className="pro-hint">
+      <div className="hint">{tr('需要关键帧、动画预设、调色板、画质增强？')}</div>
+      <button className="btn sm" onClick={() => setMode('pro')}>{tr('切到专业版')}</button>
     </div>
   );
 }

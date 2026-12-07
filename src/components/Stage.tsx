@@ -195,6 +195,7 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
           <button
             className={`btn ghost sm ${showGuides ? 'active' : ''}`}
             onClick={() => setShowGuides((v) => !v)}
+            aria-pressed={showGuides}
             title={tr('显示安全区参考线')}
           >{tr('参考线')}</button>
         </div>

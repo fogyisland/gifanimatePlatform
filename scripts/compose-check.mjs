@@ -9,6 +9,7 @@ import { chromium } from 'playwright-core';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { useProMode } from './lib-mode.mjs';
 
 const shots = join(tmpdir(), 'colortrue-compose');
 await rm(shots, { recursive: true, force: true });
@@ -20,6 +21,8 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
 });
 const page = await browser.newPage({ viewport: { width: 1600, height: 960 } });
+// 组合性验收要覆盖动画预设与关键帧，只有专业版有
+await useProMode(page);
 const errs = [];
 page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
 page.on('console', (m) => {
