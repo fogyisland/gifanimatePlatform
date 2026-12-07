@@ -17,6 +17,17 @@ function Root() {
   useEffect(() => {
     document.title = tr('原色 GIF 工坊 · ColorTrue — 高保真 GIF 动画制作与平台交付');
     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+    // index.html 里的 description 是写死的中文，英文界面下要跟着换，
+    // 否则分享卡片和搜索摘要会一直是中文
+    const meta = document.querySelector('meta[name="description"]');
+    if (meta) {
+      meta.setAttribute(
+        'content',
+        tr(
+          '面向品牌与运营团队的 GIF 动效生产工具：图层、关键帧、时间轴一体化编辑，跨调色板与感知抖动保证色彩还原，内置小红书、微信规范预设，导出即合规并附逐像素色差报告。'
+        )
+      );
+    }
   }, [lang]);
 
   return <App key={lang} />;

@@ -158,6 +158,27 @@ await page.waitForTimeout(500);
 const zhBack = await scan();
 checkZh('切回中文后界面还原', zhBack.length);
 
+// 中文是主语言，打赏区块也要在中文下确认一遍。
+// 刷新后 hash 还停在 #about，直接 goto 最稳，不依赖当前视图
+await page.goto('http://localhost:3000/#about', { waitUntil: 'networkidle' });
+await page.waitForTimeout(600);
+const zhDonate = await page.evaluate(() => {
+  const sec = document.querySelector('.about-donate');
+  const img = sec?.querySelector('img');
+  const rect = img?.getBoundingClientRect();
+  return {
+    text: sec?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80) ?? '',
+    // 竖版收款码（1118×1524）必须保持比例，强制正方形会压扁到扫不出来
+    ratio: rect ? Math.round((rect.width / rect.height) * 1000) / 1000 : 0,
+  };
+});
+check(
+  '中文 · 打赏区块比例正确',
+  zhDonate.ratio > 0.7 && zhDonate.ratio < 0.77 ? [] : [{ text: `比例 ${zhDonate.ratio}` }],
+  `${zhDonate.ratio}（原图 0.734）· ${zhDonate.text}`
+);
+await page.screenshot({ path: join(shots, '4-about-zh.png'), fullPage: true });
+
 console.log(report.join('\n'));
 console.log('错误:', errs.length ? errs.join(' | ') : '无');
 console.log('截图:', shots);

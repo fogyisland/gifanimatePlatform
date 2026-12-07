@@ -74,6 +74,8 @@ export const EN: Record<string, string> = {
   '原色 GIF 工坊 · ColorTrue': 'ColorTrue GIF Studio',
   '原色 GIF 工坊 · ColorTrue — 高保真 GIF 动画制作与平台交付':
     'ColorTrue GIF Studio — Color-accurate GIF animation and platform-ready export',
+  '面向品牌与运营团队的 GIF 动效生产工具：图层、关键帧、时间轴一体化编辑，跨调色板与感知抖动保证色彩还原，内置小红书、微信规范预设，导出即合规并附逐像素色差报告。':
+    'A GIF motion tool for brand and ops teams: layers, keyframes and a timeline in one editor, a cross-frame palette with perceptual dithering for color fidelity, built-in Xiaohongshu and WeChat presets, and compliant exports with a per-pixel color report.',
   '高保真 GIF 动画构建与平台规范导出': 'Color-accurate GIF animation with platform-compliant export',
   '模板': 'Templates',
   '工程 ▾': 'Project ▾',
