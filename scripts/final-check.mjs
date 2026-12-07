@@ -67,7 +67,7 @@ await page.getByRole('button', { name: '进入工作台' }).first().click();
 await page.waitForTimeout(600);
 await page.screenshot({ path: `${shots}/2-workspace.png` });
 
-await page.getByRole('button', { name: '模板' }).click();
+await page.getByRole('button', { name: '模板', exact: true }).click();
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${shots}/3-templates.png` });
 await page.locator('.template-card').filter({ hasText: '三点信息卡' }).click();
