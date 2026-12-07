@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Stage from './components/Stage';
 import LeftPanel from './components/LeftPanel';
 import RightPanel from './components/RightPanel';
@@ -28,12 +28,18 @@ export default function App() {
   const [importFiles, setImportFiles] = useState<File[]>([]);
   const [toast, setToast] = useState('');
   const [hasLocal, setHasLocal] = useState(false);
+  /** 本地存档的摘要，给首页「继续上次工程」用；避免每次渲染都解析一遍存档 */
+  const [savedInfo, setSavedInfo] = useState<{ layers: number; dropped: number } | null>(null);
+  /** 自动保存状态：只在有话要说时显示，不占顶栏 */
+  const [saveNote, setSaveNote] = useState<{ kind: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
   const mode = useMode();
   const simple = mode === 'simple';
   const undo = useEditor((s) => s.undo);
   const redo = useEditor((s) => s.redo);
   const history = useEditor((s) => s.history);
   const future = useEditor((s) => s.future);
+  const scene = useEditor((s) => s.scene);
+  const presetId = useEditor((s) => s.presetId);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -41,18 +47,35 @@ export default function App() {
   };
 
   useEffect(() => {
-    setHasLocal(loadLocal() !== null);
+    const p = loadLocal();
+    setHasLocal(p !== null);
+    setSavedInfo(p ? { layers: p.scene.layers.length, dropped: p.droppedLayers?.length ?? 0 } : null);
   }, []);
 
-  const saveProject = () => {
+  /** 写一次本地存档。返回是否成功；失败要如实告诉用户 */
+  const writeLocal = (): { ok: boolean; dropped: string[] } => {
     const st = useEditor.getState();
     // 走 serializeProject 而不是直接存 scene：序列图层的 frames 是 ImageData，
     // 直接 JSON.stringify 会变成一堆空对象，恢复后动画就没了。
-    const json = serializeProject(tr('未命名工程'), st.presetId, st.scene);
-    const payload = JSON.parse(json);
-    saveLocal(payload);
-    setHasLocal(true);
-    const dropped: string[] = payload.droppedLayers ?? [];
+    const payload = JSON.parse(serializeProject(tr('未命名工程'), st.presetId, st.scene));
+    const ok = saveLocal(payload);
+    const dropped = (payload.droppedLayers as string[]) ?? [];
+    if (ok) {
+      setHasLocal(true);
+      setSavedInfo({ layers: payload.scene.layers.length, dropped: dropped.length });
+    }
+    return { ok, dropped };
+  };
+
+  const saveProject = () => {
+    const { ok, dropped } = writeLocal();
+    if (!ok) {
+      // 之前 catch 完就当没事发生，界面照样报「已存到浏览器本地」，
+      // 用户关掉标签页工程就没了
+      notify(tr('本地存储写入失败（可能是隐私模式或空间已满），请改用「导出 .json」'));
+      setSaveNote({ kind: 'bad', text: tr('自动保存失败') });
+      return;
+    }
     if (dropped.length) {
       notify(tr('已存到浏览器本地（序列素材不入档：{0}）', dropped.map((n) => tr(n)).join(tr('、'))));
     } else {
@@ -85,7 +108,10 @@ export default function App() {
         // 用 loadScene：载入另一个工程必须清空撤销栈。
         // 之前是先 setPreset 再 setState，撤销栈留着上一个工程的快照，
         // 载入后按 Ctrl+Z 会突然跳回上一个工程的内容。
+        skipDirtyRef.current = true;
         useEditor.getState().loadScene(proj.scene, proj.presetId);
+        dirtyRef.current = false;
+        setSaveNote(null);
         notify(tr('工程已载入'));
       } catch (e) {
         notify(e instanceof Error ? e.message : tr('无法读取工程文件'));
@@ -94,12 +120,107 @@ export default function App() {
     input.click();
   };
 
+  /* ---------- 自动保存 + 离开确认 ---------- */
+
+  /**
+   * 「有改动还没落盘」的标记。
+   *
+   * 之前唯一的持久化是手动点「工程 → 保存到本地」：实测加一个图层后直接刷新，
+   * 图层数从 1 变成 0，浏览器也不弹确认——做完 20 分钟的东西误关标签页就没了。
+   */
+  const dirtyRef = useRef(false);
+  const firstRunRef = useRef(true);
+  /** 载入工程（打开 / 恢复）造成的那次场景变化不算「用户改动」 */
+  const skipDirtyRef = useRef(false);
+
   const restoreLocal = () => {
     const proj = loadLocal();
     if (!proj) return;
+    skipDirtyRef.current = true;
     useEditor.getState().loadScene(proj.scene, proj.presetId);
+    dirtyRef.current = false;
+    setSaveNote(null);
     notify(tr('已恢复上次保存的工程'));
   };
+
+  // 任何场景/预设变化都算「有改动」
+  useEffect(() => {
+    if (firstRunRef.current) {
+      firstRunRef.current = false;
+      return;
+    }
+    if (skipDirtyRef.current) {
+      skipDirtyRef.current = false;
+      return;
+    }
+    dirtyRef.current = true;
+  }, [scene, presetId]);
+
+  // 改动停手 1.2 秒后落盘
+  useEffect(() => {
+    if (view !== 'editor') return;
+    if (!dirtyRef.current) return;
+    const timer = setTimeout(() => {
+      // 空画布不自动存：否则一进工作台就把上一次的好工程覆盖掉了。
+      // 同时把「有改动」清掉——画布已经空了，没什么可丢的，不该再拦用户关页面
+      if (useEditor.getState().scene.layers.length === 0) {
+        dirtyRef.current = false;
+        return;
+      }
+      const { ok, dropped } = writeLocal();
+      if (!ok) {
+        setSaveNote({ kind: 'bad', text: tr('自动保存失败') });
+        return;
+      }
+      dirtyRef.current = false;
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      setSaveNote(
+        dropped.length
+          ? { kind: 'warn', text: tr('已自动保存 {0}（不含序列素材）', `${hh}:${mm}`) }
+          : { kind: 'ok', text: tr('已自动保存 {0}', `${hh}:${mm}`) }
+      );
+    }, 1200);
+    return () => clearTimeout(timer);
+    // writeLocal 每次渲染都是新函数，但只在定时器里调用一次，不需要进依赖
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, presetId, view]);
+
+  // 切到后台 / 关页面时兜底存一次：定时器还没触发就走了的情况
+  useEffect(() => {
+    const flush = () => {
+      if (!dirtyRef.current) return;
+      if (useEditor.getState().scene.layers.length === 0) {
+        dirtyRef.current = false;
+        return;
+      }
+      const { ok } = writeLocal();
+      if (ok) dirtyRef.current = false;
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flush);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 有未落盘的改动时，关标签页/刷新要拦一下
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return;
+      // 有自动保存兜底，但定时器还没触发就关页面的话数据会丢，所以仍然要问
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -190,7 +311,16 @@ export default function App() {
   if (view === 'landing') {
     return (
       <>
-        <Landing onEnter={() => go('editor')} onAbout={() => go('about')} />
+        <Landing
+          onEnter={() => go('editor')}
+          onAbout={() => go('about')}
+          // 首页直接给「继续上次工程」，否则用户得先猜「工程 ▾」这个菜单
+          savedInfo={savedInfo}
+          onResume={() => {
+            go('editor');
+            restoreLocal();
+          }}
+        />
       </>
     );
   }
@@ -212,6 +342,16 @@ export default function App() {
           <button className="btn ghost sm" onClick={undo} disabled={!history.length} title={tr('撤销 Ctrl+Z')}>{tr('↶ 撤销')}</button>
           <button className="btn ghost sm" onClick={redo} disabled={!future.length} title={tr('重做 Ctrl+Shift+Z')}>{tr('↷ 重做')}</button>
           <div className="appbar-sep" />
+          {/* 自动保存状态：只在有话要说时出现，平时不占顶栏 */}
+          {saveNote && (
+            <span
+              className={`save-note ${saveNote.kind}`}
+              role="status"
+              title={tr('改动会自动存到浏览器本地；序列素材（GIF / 视频）无法入档，需重新导入')}
+            >
+              {saveNote.text}
+            </span>
+          )}
           {/* 简单版把「模板 / 导入素材」收进左侧「添加内容」里，顶栏只留必要项 */}
           {!simple && (
             <button className="btn ghost sm" onClick={() => setShowTemplates(true)}>{tr('模板')}</button>

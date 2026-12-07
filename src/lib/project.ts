@@ -68,11 +68,19 @@ export function parseProject(text: string): ProjectFile {
 
 const LS_KEY = 'colortrue.project.v1';
 
-export function saveLocal(payload: ProjectFile): void {
+/**
+ * 写入本地存档。
+ *
+ * 返回是否成功：配额不足 / 隐私模式下 localStorage 会抛 QuotaExceededError，
+ * 之前这里 catch 完就当没事发生，界面照样提示「已存到浏览器本地」，
+ * 用户关掉标签页工程就没了。调用方必须根据返回值给用户一个交代。
+ */
+export function saveLocal(payload: ProjectFile): boolean {
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(payload));
+    return true;
   } catch {
-    /* 配额不足时静默失败 */
+    return false;
   }
 }
 

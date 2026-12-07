@@ -116,9 +116,14 @@ function demoFrames(): { naive: ImageData; good: ImageData }[] {
 export default function Landing({
   onEnter,
   onAbout,
+  savedInfo,
+  onResume,
 }: {
   onEnter: () => void;
   onAbout: () => void;
+  /** 本地存档摘要（有才显示「继续上次工程」） */
+  savedInfo?: { layers: number; dropped: number } | null;
+  onResume?: () => void;
 }) {
   const [frames, setFrames] = useState<{ naive: ImageData; good: ImageData }[] | null>(null);
   const [idx, setIdx] = useState(0);
@@ -176,6 +181,16 @@ export default function Landing({
           <p className="hero-sub">{tr('图层、关键帧、时间轴，配合图片文件夹、视频与 GIF 素材导入， 在同一画布上组装动效。')}<br />{tr('底层以')}<strong>{tr('跨帧共享调色板')}</strong>{tr('与')}<strong>{tr('时序抖动')}</strong>{tr('重建色彩， 导出环节自动对齐小红书、微信、抖音的尺寸与体积规范， 并给出')}<strong>{tr('逐像素色差报告')}</strong>{tr('作为验收依据。')}</p>
           <div className="hero-actions">
             <button className="btn primary lg" onClick={onEnter}>{tr('进入工作台')}</button>
+            {/* 有本地存档时把「继续」摆在主按钮旁边：之前只能进工作台后去猜「工程 ▾」 */}
+            {savedInfo && onResume && (
+              <button className="btn lg" onClick={onResume}>
+                {tr('继续上次工程')}
+                <span className="hero-resume-meta">
+                  {savedInfo.layers} {tr('个图层')}
+                  {savedInfo.dropped ? tr(' · 序列素材需重导') : ''}
+                </span>
+              </button>
+            )}
             <a className="btn lg" href="#how">{tr('查看技术方案')}</a>
           </div>
           <div className="hero-stats">

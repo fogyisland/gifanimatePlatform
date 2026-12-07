@@ -58,9 +58,12 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
   const [quality, setQuality] = useState(85);
   const [dither, setDither] = useState(true);
   const [autoFit, setAutoFit] = useState(preset.maxBytes > 0);
-  const [outW, setOutW] = useState(preset.width);
-  const [outH, setOutH] = useState(preset.height);
-  const [fps, setFps] = useState(preset.fps);
+  // 输出尺寸/帧率默认跟**画布**走，而不是预设：画布就是用户看到的东西，
+  // 导出跟画布不一致时内容会被等比缩放后居中留白（四周多出边）。
+  // 正常情况下画布尺寸就等于预设尺寸，两者一致。
+  const [outW, setOutW] = useState(() => useEditor.getState().scene.width);
+  const [outH, setOutH] = useState(() => useEditor.getState().scene.height);
+  const [fps, setFps] = useState(() => useEditor.getState().scene.fps);
   const [phase, setPhase] = useState<Phase>('idle');
   const [progress, setProgress] = useState({ phase: '', p: 0 });
   const [result, setResult] = useState<Result | null>(null);
@@ -78,12 +81,15 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
     return () => clearInterval(timer);
   }, [phase]);
 
+  // 换预设时画布尺寸会跟着变，输出参数也要跟着走。
+  // 依赖只放 presetId：图层编辑不该重置用户在这里手动调过的输出尺寸。
   useEffect(() => {
-    setOutW(preset.width);
-    setOutH(preset.height);
-    setFps(preset.fps);
+    const s = useEditor.getState().scene;
+    setOutW(s.width);
+    setOutH(s.height);
+    setFps(s.fps);
     setAutoFit(preset.maxBytes > 0);
-  }, [presetId, preset.width, preset.height, preset.fps, preset.maxBytes]);
+  }, [presetId, preset.maxBytes]);
 
   const run = async () => {
     setPhase('running');
@@ -370,6 +376,13 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                     <dd className="mono">{tr(ENCODERS.find((e) => e.id === encoder)?.label ?? '')}</dd>
                   </div>
                 </dl>
+                {/* 输出尺寸和画布不一致时必须说清楚：内容会被等比缩放后居中留白，
+                    用户只会看到「四周多出一圈边」，不知道是自己改出来的 */}
+                {(outW !== scene.width || outH !== scene.height) && (
+                  <div className="warn-box" style={{ marginTop: 8 }}>
+                    {tr('输出尺寸与画布（{0}×{1}）不一致：内容会等比缩放后居中，四周留边。', (scene.width), (scene.height))}
+                  </div>
+                )}
               </div>
             )}
             {phase === 'running' && (

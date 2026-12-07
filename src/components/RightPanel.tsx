@@ -338,42 +338,19 @@ function SceneProps() {
       <div className="panel-title">{tr('画布设置')}</div>
       <div className="hint" style={{ marginBottom: 10 }}>{tr('未选中图层。以下是整体画面设置。')}</div>
 
-      <div className="row">
-        <div className="field grow">
-          <label>{tr('宽度')}</label>
-          <input
-            className="input mono"
-            aria-label={tr('画布宽度')}
-            type="number"
-            value={scene.width}
-            onChange={(e) => setScene({ width: Math.max(16, Number(e.target.value) || 16) })}
-          />
-        </div>
-        <div className="field grow">
-          <label>{tr('高度')}</label>
-          <input
-            className="input mono"
-            aria-label={tr('画布高度')}
-            type="number"
-            value={scene.height}
-            onChange={(e) => setScene({ height: Math.max(16, Number(e.target.value) || 16) })}
-          />
-        </div>
+      {/* 尺寸和帧率不在这里改：导出面板只认平台预设那套值，
+          这里改了导出完全不受影响（实测把帧率从 20 调到 10，导出仍是 20fps），
+          改宽高还会被等比缩放后居中留白。留两个「看起来能改其实没用」的输入框
+          只会让人反复试三次才怀疑导出面板另有一套参数。 */}
+      <div className="kv-line">
+        <span>{tr('尺寸与帧率')}</span>
+        <b className="mono">
+          {scene.width}×{scene.height} · {scene.fps}fps
+        </b>
       </div>
+      <div className="hint" style={{ marginBottom: 10 }}>{tr('由左侧「平台预设」决定，换预设即可改尺寸和帧率。')}</div>
 
-      <div className="row" style={{ marginTop: 8 }}>
-        <div className="field grow">
-          <label>{tr('帧率')} <span className="val">{scene.fps} fps</span>
-          </label>
-          <input
-            type="range"
-            aria-label={tr('帧率')}
-            min={4}
-            max={30}
-            value={scene.fps}
-            onChange={(e) => setScene({ fps: Number(e.target.value) })}
-          />
-        </div>
+      <div className="row">
         <div className="field grow">
           <label>{tr('时长')} <span className="val">{tidy(scene.duration, 1)}s</span>
           </label>

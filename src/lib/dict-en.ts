@@ -764,4 +764,21 @@ export const EN: Record<string, string> = {
   '画布还没有内容 · 先加点东西': 'Canvas is empty · add something first',
   '工作台需要较宽的屏幕，建议用电脑浏览器打开；也可以左右滑动使用全部功能':
     'The studio needs a wider screen — a desktop browser is recommended; you can also swipe sideways to reach everything',
+
+  /* ---------------- 自动保存 / 画布设置 ---------------- */
+  '已自动保存 {0}': 'Auto-saved {0}',
+  '已自动保存 {0}（不含序列素材）': 'Auto-saved {0} (without sequence media)',
+  '自动保存失败': 'Auto-save failed',
+  '本地存储写入失败（可能是隐私模式或空间已满），请改用「导出 .json」':
+    'Could not write to local storage (private mode or full quota) — use "Export .json" instead',
+  '改动会自动存到浏览器本地；序列素材（GIF / 视频）无法入档，需重新导入':
+    'Changes are saved to this browser automatically; sequence media (GIF / video) cannot be stored and must be re-imported',
+  '继续上次工程': 'Resume last project',
+  '个图层': 'layers',
+  ' · 序列素材需重导': ' · sequence media must be re-imported',
+  '尺寸与帧率': 'Size & frame rate',
+  '由左侧「平台预设」决定，换预设即可改尺寸和帧率。':
+    'Set by the platform preset on the left — switch presets to change size and frame rate.',
+  '输出尺寸与画布（{0}×{1}）不一致：内容会等比缩放后居中，四周留边。':
+    'Output size differs from the canvas ({0}×{1}): content is scaled to fit and centered, leaving borders.',
 };
