@@ -5,6 +5,7 @@ import { resolveTransform } from '../lib/anim';
 import type { Layer } from '../lib/types';
 import { DEFAULT_STICKER_ID, makeStickerLayer, makeTextLayer } from '../lib/layerFactory';
 import { fixed } from '../lib/format';
+import { tr } from '../lib/i18n';
 
 interface Props {
   onDropFiles: (files: FileList) => void;
@@ -196,18 +197,18 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
     <div className="stage-wrap" ref={wrapRef}>
       <div className="stage-toolbar">
         <div className="row" style={{ gap: 4 }}>
-          <button className="btn ghost icon" title="缩小" onClick={() => useEditor.getState().setZoom(zoom * 0.85)}>
+          <button className="btn ghost icon" title={tr('缩小')} onClick={() => useEditor.getState().setZoom(zoom * 0.85)}>
             −
           </button>
           <span className="mono" style={{ fontSize: 11, color: 'var(--text-faint)', minWidth: 40, textAlign: 'center' }}>
             {Math.round(zoom * 100)}%
           </span>
-          <button className="btn ghost icon" title="放大" onClick={() => useEditor.getState().setZoom(zoom * 1.18)}>
+          <button className="btn ghost icon" title={tr('放大')} onClick={() => useEditor.getState().setZoom(zoom * 1.18)}>
             +
           </button>
           <button
             className="btn ghost sm"
-            title="适应窗口"
+            title={tr('适应窗口')}
             onClick={() => {
               const el = wrapRef.current;
               if (!el) return;
@@ -215,21 +216,17 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
               const availH = el.clientHeight - 120;
               useEditor.getState().setZoom(Math.min(availW / scene.width, availH / scene.height, 2));
             }}
-          >
-            适应
-          </button>
+          >{tr('适应')}</button>
         </div>
 
         <div className="row" style={{ gap: 6 }}>
           <span className="tag">{scene.width}×{scene.height}</span>
-          <span className="tag">{scene.layers.length} 图层</span>
+          <span className="tag">{scene.layers.length} {tr('图层')}</span>
           <button
             className={`btn ghost sm ${showGuides ? 'active' : ''}`}
             onClick={() => setShowGuides((v) => !v)}
-            title="显示安全区参考线"
-          >
-            参考线
-          </button>
+            title={tr('显示安全区参考线')}
+          >{tr('参考线')}</button>
         </div>
       </div>
 
@@ -269,8 +266,7 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
           )}
 
           {selectedId && selectedIndex >= 0 && (
-            <div className="selection-badge">
-              已选 · {scene.layers[selectedIndex].name}
+            <div className="selection-badge">{tr('已选 ·')} {tr(scene.layers[selectedIndex].name)}
             </div>
           )}
         </div>
@@ -279,25 +275,15 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
           <div className="stage-empty">
             <div className="stage-empty-inner">
               <div style={{ fontSize: 26, marginBottom: 8 }}>🎨</div>
-              <div style={{ fontWeight: 600, marginBottom: 4 }}>画布是空的</div>
-              <div className="hint" style={{ maxWidth: 280, textAlign: 'center' }}>
-                从下面任选一个起点，或把图片、视频、GIF 直接拖到这里
-              </div>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>{tr('画布是空的')}</div>
+              <div className="hint" style={{ maxWidth: 280, textAlign: 'center' }}>{tr('从下面任选一个起点，或把图片、视频、GIF 直接拖到这里')}</div>
               {/* 光有文字提示的话，用户还得自己去左侧找对应按钮。
                   把最常用的三个动作直接摆在这里，少一次视线跳转。 */}
               <div className="stage-empty-actions">
-                <button className="btn sm primary" onClick={() => addQuick('text')}>
-                  加文字
-                </button>
-                <button className="btn sm" onClick={() => addQuick('sticker')}>
-                  加小物件
-                </button>
-                <button className="btn sm" onClick={onOpenTemplates}>
-                  套用模板
-                </button>
-                <button className="btn sm" onClick={onOpenImport}>
-                  导入素材
-                </button>
+                <button className="btn sm primary" onClick={() => addQuick('text')}>{tr('加文字')}</button>
+                <button className="btn sm" onClick={() => addQuick('sticker')}>{tr('加小物件')}</button>
+                <button className="btn sm" onClick={onOpenTemplates}>{tr('套用模板')}</button>
+                <button className="btn sm" onClick={onOpenImport}>{tr('导入素材')}</button>
               </div>
             </div>
           </div>
@@ -312,7 +298,7 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
           {presetId}
         </span>
         <span className="grow" />
-        <span className="hint">拖动画布移动图层 · Shift 吸附中线 · Ctrl+滚轮缩放</span>
+        <span className="hint">{tr('拖动画布移动图层 · Shift 吸附中线 · Ctrl+滚轮缩放')}</span>
       </div>
     </div>
   );

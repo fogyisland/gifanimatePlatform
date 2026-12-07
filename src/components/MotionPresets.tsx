@@ -1,5 +1,6 @@
 import type { EasingName, Keyframe, Layer } from '../lib/types';
 import { useEditor } from '../store/editor';
+import { tr } from '../lib/i18n';
 
 export interface MotionPreset {
   id: string;
@@ -161,24 +162,24 @@ export default function MotionPresets({ layer }: { layer: Layer }) {
     updateLayer(layer.id, { keyframes: kfs });
   };
 
+  // 分组名同时是过滤条件（要和 MOTIONS 里的 group 做比较），所以保留中文原值，
+  // 只在渲染处翻译。转换脚本会把这里的字面量也包上 tr()，改完别再跑脚本。
   const groups: MotionPreset['group'][] = ['入场', '强调', '持续', '出场'];
 
   return (
     <>
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-        <span className="panel-title" style={{ margin: 0 }}>
-          动画预设
-        </span>
-        <span className="hint">点击即套用</span>
+        <span className="panel-title" style={{ margin: 0 }}>{tr('动画预设')}</span>
+        <span className="hint">{tr('点击即套用')}</span>
       </div>
       {groups.map((g) => (
         <div key={g} style={{ marginBottom: 6 }}>
-          <div className="motion-group-label">{g}</div>
+          <div className="motion-group-label">{tr(g)}</div>
           <div className="motion-grid">
             {MOTIONS.filter((m) => m.group === g).map((m) => (
-              <button key={m.id} className="motion-btn" title={`套用「${m.label}」`} onClick={() => apply(m)}>
+              <button key={m.id} className="motion-btn" title={tr('套用「{0}」', tr(m.label))} onClick={() => apply(m)}>
                 <span className="motion-icon">{m.icon}</span>
-                <span>{m.label}</span>
+                <span>{tr(m.label)}</span>
               </button>
             ))}
           </div>

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { tr } from '../lib/i18n';
 
 const GROUPS = [
   {
@@ -56,15 +57,15 @@ export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
         className="modal shortcut-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="键盘快捷键"
+        aria-label={tr('键盘快捷键')}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="modal-head">
           <div>
-            <div className="modal-title">键盘快捷键</div>
-            <div className="hint">在画布或时间轴上操作时生效；输入框内不触发</div>
+            <div className="modal-title">{tr('键盘快捷键')}</div>
+            <div className="hint">{tr('在画布或时间轴上操作时生效；输入框内不触发')}</div>
           </div>
-          <button className="btn ghost icon" onClick={onClose} aria-label="关闭">
+          <button className="btn ghost icon" onClick={onClose} aria-label={tr('关闭')}>
             ×
           </button>
         </header>
@@ -72,7 +73,7 @@ export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
         <div className="shortcut-body">
           {GROUPS.map((g) => (
             <section key={g.title}>
-              <h4>{g.title}</h4>
+              <h4>{tr(g.title)}</h4>
               <dl>
                 {g.items.map((it) => (
                   <div key={it.desc}>
@@ -80,11 +81,11 @@ export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
                       {it.keys.map((k, i) => (
                         <span key={k}>
                           {i > 0 && <span className="kbd-plus">+</span>}
-                          <kbd>{k}</kbd>
+                          <kbd>{tr(k)}</kbd>
                         </span>
                       ))}
                     </dt>
-                    <dd>{it.desc}</dd>
+                    <dd>{tr(it.desc)}</dd>
                   </div>
                 ))}
               </dl>

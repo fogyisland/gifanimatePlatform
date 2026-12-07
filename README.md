@@ -69,10 +69,26 @@ docker run -p 8080:8080 -e PORT=8080 colortrue-gif
 
 ## 怎么用
 
-1. 打开工作台，左侧选一个平台预设（微信 / 小红书 / 抖音 / 朋友圈）。
+1. 打开工作台，左侧选一个平台预设（微信 / 小红书 / 抖音 /朋友圈）。
 2. 在左侧加内容：文字、形状、图片、**小物件**，拖到时间轴上打关键帧。
 3. 或者直接套模板，6 个模板都是可编辑的普通图层，不是死图。
 4. 点「导出 GIF」，看实测色差报告，满意就下载。
+
+### 中英文双语
+
+顶栏、关于页和首页右上角都有语言按钮（中文界面显示 `EN`，英文界面显示 `中文`），切换后立即生效并记住选择。
+
+| 约定 | 说明 |
+| --- | --- |
+| 代码里写中文原文 | `tr('锐化')` 负责在英文界面下换成 `Sharpen`，词条缺失时原样返回中文，界面不会缺字 |
+| 词条集中在 `src/lib/dict-en.ts` | 600 条中文原文 → 英文，改文案只需要改这一处 |
+| 模块级数据不翻译 | 预设、模板、小物件的名称是数据，在**渲染处**翻译，否则切换语言后不会刷新 |
+| 切换语言会重挂载组件树 | 有些文案在 `useState` / `useMemo` 初始化时就求值了，只靠重渲染不够；工程状态在 zustand 里，不会丢 |
+| 变量名用 `tr` 而不是 `t` | `t` 在 7 个文件里已经是局部变量名，同名导入会被静默 shadow，编译期查不出来 |
+
+验收靠 `scripts/i18n-check.mjs`：切到英文后遍历首页、工作台、各面板与关于页，
+扫描文本节点、`title` / `aria-label` / `placeholder` / `alt` 属性以及输入框的值，
+**不允许残留任何中文**（语言按钮自身显示的「中文」除外）。当前 13 项全部通过。
 
 ### 素材导入：GIF / 视频 / 图片文件夹
 
@@ -299,11 +315,15 @@ src/
     templates.ts    6 个模板
     layerFactory.ts 新建图层的默认值（左侧面板与空画布引导共用）
     format.ts       界面数值的取整与定长显示（消掉浮点尾巴）
+    i18n.ts         双语：tr() 取译文、语言状态与订阅
+    dict-en.ts      英文词条表（中文原文 → 英文）
     about.ts        项目与作者信息
     licenses.ts     许可与致谢文案
-  components/       界面（Field 统一表单标签关联，ShortcutHelp 快捷键面板）
+  components/       界面（Field 统一表单标签关联，ShortcutHelp 快捷键面板，LangToggle 语言切换）
   store/editor.ts   Zustand 状态、撤销栈
   styles.css        设计令牌与全部样式（浅色商务风）
+public/
+  receive-mark.jpg  关于页的微信收款码
 server/
   index.mjs         Node 服务：静态托管 + COOP/COEP + 压缩/缓存
 Dockerfile          两阶段生产镜像
@@ -318,6 +338,7 @@ node scripts/regress.mjs         # 端到端回归：6 个预设的耗时/体积
 node scripts/final-check.mjs     # 服务层检查 + 全流程走查 + 响应式与报错
 node scripts/media-check.mjs     # 视频抽帧 / 文件夹序列 / 小物件 / 抖音预设
 node scripts/compose-check.mjs   # 撤销重做、复制、工程存档、换款式的组合性检查
+node scripts/i18n-check.mjs      # 双语：切到英文后全站不得残留中文
 ```
 
 `final-check.mjs` 支持指定地址，便于指向 dev server 或预发环境：
@@ -339,6 +360,8 @@ BASE=http://localhost:5199 node scripts/final-check.mjs
 关于是一个独立页面（`#about`），不是弹窗：可以直接分享链接、刷新后停留在该页、浏览器前进后退都正常。
 
 入口有三个：首页导航的「关于项目」、首页底部的「查看项目详情」、工作台顶栏的「关于」。内容包括项目简介、主要能力、技术栈、作者与仓库地址、构建标识与运行时版本，以及许可与致谢。
+
+页面里还有「支持这个项目」区块：一个跳到仓库点 Star 的按钮，和一张微信收款码（`public/receive-mark.jpg`）。收款码是竖版图（1118×1524），样式里按比例缩放，强制正方形会把二维码压扁到扫不出来。
 
 文案与联系方式集中在 `src/lib/about.ts`，许可声明在 `src/lib/licenses.ts`——改信息只需要动这两个文件，关于页与首页会同步。
 

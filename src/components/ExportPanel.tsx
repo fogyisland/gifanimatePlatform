@@ -12,6 +12,7 @@ import type { ColorReport } from '../lib/types';
 import { formatBytes } from '../lib/assets';
 import Field from './Field';
 import { tidy } from '../lib/format';
+import { tr } from '../lib/i18n';
 
 type Phase = 'idle' | 'running' | 'done' | 'error';
 
@@ -88,7 +89,7 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
     setPhase('running');
     setError('');
     setResult(null);
-    setProgress({ phase: '准备', p: 0 });
+    setProgress({ phase: tr('准备'), p: 0 });
     setPreviewUrl('');
 
     try {
@@ -167,10 +168,10 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
       <div className="modal export-modal" onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
           <div>
-            <div className="modal-title">导出 GIF</div>
+            <div className="modal-title">{tr('导出 GIF')}</div>
             <div className="hint">
-              {preset.label} · 目标 {outW}×{outH} · {fps}fps ·{' '}
-              {preset.maxBytes > 0 ? `上限 ${formatBytes(preset.maxBytes)}` : '不限制体积'}
+              {tr(preset.label)} {tr('· 目标')} {outW}×{outH} · {fps}fps ·{' '}
+              {preset.maxBytes > 0 ? tr('上限 {0}', (formatBytes(preset.maxBytes))) : tr('不限制体积')}
             </div>
           </div>
           <button className="btn ghost icon" onClick={onClose}>
@@ -180,9 +181,7 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
 
         <div className="export-body">
           <div className="export-settings">
-            <div className="panel-title" id="encoder-label">
-              编码器
-            </div>
+            <div className="panel-title" id="encoder-label">{tr('编码器')}</div>
             <div className="encoder-list" role="radiogroup" aria-labelledby="encoder-label">
               {ENCODERS.map((e) => (
                 <button
@@ -193,16 +192,16 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                   onClick={() => setEncoder(e.id)}
                 >
                   <div className="encoder-name">
-                    {e.label}
-                    {e.id === 'gifski' && <span className="tag good">推荐</span>}
+                    {tr(e.label)}
+                    {e.id === 'gifski' && <span className="tag good">{tr('推荐')}</span>}
                   </div>
-                  <div className="hint">{e.desc}</div>
+                  <div className="hint">{tr(e.desc)}</div>
                 </button>
               ))}
             </div>
 
             {encoder === 'gifski' && (
-              <Field style={{ marginTop: 12 }} label="编码质量" value={quality}>
+              <Field style={{ marginTop: 12 }} label={tr('编码质量')} value={quality}>
                 {(id) => (
                   <>
                     <input
@@ -213,10 +212,7 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                       value={quality}
                       onChange={(e) => setQuality(Number(e.target.value))}
                     />
-                    <div className="hint">
-                      100 为最高画质。85 是实测的甜点：体积和速度都明显优于 90，画质差异肉眼看不出来。
-                      gifski 会在整段动画上做调色板优化，避免逐帧跳色。
-                    </div>
+                    <div className="hint">{tr('100 为最高画质。85 是实测的甜点：体积和速度都明显优于 90，画质差异肉眼看不出来。 gifski 会在整段动画上做调色板优化，避免逐帧跳色。')}</div>
                   </>
                 )}
               </Field>
@@ -225,15 +221,15 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
             {encoder !== 'gifski' && (
               <label className="row" style={{ marginTop: 12, cursor: 'pointer' }}>
                 <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} />
-                <span>启用 Oklab 感知抖动</span>
+                <span>{tr('启用 Oklab 感知抖动')}</span>
               </label>
             )}
 
             <div className="divider" />
 
-            <div className="panel-title">输出</div>
+            <div className="panel-title">{tr('输出')}</div>
             <div className="row">
-              <Field className="grow" label="宽">
+              <Field className="grow" label={tr('宽')}>
                 {(id) => (
                   <input
                     id={id}
@@ -244,7 +240,7 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                   />
                 )}
               </Field>
-              <Field className="grow" label="高">
+              <Field className="grow" label={tr('高')}>
                 {(id) => (
                   <input
                     id={id}
@@ -255,7 +251,7 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                   />
                 )}
               </Field>
-              <Field className="grow" label="帧率">
+              <Field className="grow" label={tr('帧率')}>
                 {(id) => (
                   <input
                     id={id}
@@ -271,18 +267,12 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
             </div>
 
             {budgetCheck.ok ? (
-              <div className="hint" style={{ marginTop: 6 }}>
-                约 {(outW * outH * 4 * plannedFrames / 1048576).toFixed(0)} MB 帧缓存 ·{' '}
-                {plannedFrames} 帧 @ {scene.duration.toFixed(1)}s
+              <div className="hint" style={{ marginTop: 6 }}>{tr('约')} {(outW * outH * 4 * plannedFrames / 1048576).toFixed(0)} {tr('MB 帧缓存 ·')}{' '}
+                {plannedFrames} {tr('帧 @')} {scene.duration.toFixed(1)}s
               </div>
             ) : (
-              <div className="warn-box" style={{ marginTop: 8 }}>
-                ⚠ 这个尺寸编不动：{plannedFrames} 帧需要约{' '}
-                {(outW * outH * 4 * plannedFrames / 1048576).toFixed(0)} MB 帧缓存，
-                超过浏览器上限（256 MB）。
-                <div style={{ marginTop: 4 }}>
-                  建议：尺寸降到 720 以内，或把帧率/时长调小。
-                  {outW * outH <= 720 * 720 ? '' : `当前尺寸最多约 ${maxFramesFor(outW, outH)} 帧。`}
+              <div className="warn-box" style={{ marginTop: 8 }}>{tr('⚠ 这个尺寸编不动：')}{plannedFrames} {tr('帧需要约')}{' '}
+                {(outW * outH * 4 * plannedFrames / 1048576).toFixed(0)} {tr('MB 帧缓存， 超过浏览器上限（256 MB）。')}<div style={{ marginTop: 4 }}>{tr('建议：尺寸降到 720 以内，或把帧率/时长调小。')}{outW * outH <= 720 * 720 ? '' : tr('当前尺寸最多约 {0} 帧。', (maxFramesFor(outW, outH)))}
                 </div>
               </div>
             )}
@@ -290,19 +280,13 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
             {preset.maxBytes > 0 && (
               <label className="row" style={{ marginTop: 10, cursor: 'pointer' }}>
                 <input type="checkbox" checked={autoFit} onChange={(e) => setAutoFit(e.target.checked)} />
-                <span>
-                  自动压到 {formatBytes(preset.maxBytes)} 以内
-                  <span className="hint" style={{ display: 'block', marginLeft: 0 }}>
-                    二分搜索质量/色数/帧率，画质与体积两头兼顾
-                  </span>
+                <span>{tr('自动压到')} {formatBytes(preset.maxBytes)} {tr('以内')}<span className="hint" style={{ display: 'block', marginLeft: 0 }}>{tr('二分搜索质量/色数/帧率，画质与体积两头兼顾')}</span>
                 </span>
               </label>
             )}
 
             {preset.transparent && (
-              <div className="hint" style={{ marginTop: 8 }}>
-                该预设要求透明背景。透明区域只支持 1bit alpha，边缘会有锯齿，建议给主体加描边。
-              </div>
+              <div className="hint" style={{ marginTop: 8 }}>{tr('该预设要求透明背景。透明区域只支持 1bit alpha，边缘会有锯齿，建议给主体加描边。')}</div>
             )}
 
             <button
@@ -317,9 +301,9 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                   <span className="spin">◌</span> {progress.phase} {(progress.p * 100).toFixed(0)}%
                 </>
               ) : budgetCheck.ok ? (
-                '开始编码'
+                tr('开始编码')
               ) : (
-                '尺寸过大 · 请调小后再编码'
+                tr('尺寸过大 · 请调小后再编码')
               )}
             </button>
 
@@ -337,42 +321,42 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className="export-preview">
-            <div className="panel-title">预览与质检</div>
+            <div className="panel-title">{tr('预览与质检')}</div>
             {!result && phase !== 'running' && (
               <div className="preview-empty">
                 <div style={{ fontSize: 30, marginBottom: 8, opacity: 0.5 }}>◇</div>
-                <div className="hint">点击「开始编码」后，这里会显示导出的 GIF，并给出实测色差报告</div>
+                <div className="hint">{tr('点击「开始编码」后，这里会显示导出的 GIF，并给出实测色差报告')}</div>
                 {/* 空白区原本什么都不放，但用户此刻最想知道的是「会导出成什么样」。
                     把规格提前列出来，能省掉一次「编完才发现尺寸不对」的返工。 */}
                 <dl className="spec-list">
                   <div>
-                    <dt>输出尺寸</dt>
+                    <dt>{tr('输出尺寸')}</dt>
                     <dd className="mono">
                       {outW}×{outH}
-                      {outW !== preset.width || outH !== preset.height ? '（已偏离预设）' : ''}
+                      {outW !== preset.width || outH !== preset.height ? tr('（已偏离预设）') : ''}
                     </dd>
                   </div>
                   <div>
-                    <dt>帧数与时长</dt>
+                    <dt>{tr('帧数与时长')}</dt>
                     <dd className="mono">
-                      {plannedFrames} 帧 · {tidy(scene.duration, 1)}s @ {fps}fps
+                      {plannedFrames} {tr('帧 ·')} {tidy(scene.duration, 1)}s @ {fps}fps
                     </dd>
                   </div>
                   <div>
-                    <dt>体积上限</dt>
+                    <dt>{tr('体积上限')}</dt>
                     <dd className="mono">
                       {preset.maxBytes > 0
-                        ? `${formatBytes(preset.maxBytes)}${autoFit ? '（自动压到以内）' : '（未启用自动压缩）'}`
-                        : '不限'}
+                        ? `${formatBytes(preset.maxBytes)}${autoFit ? tr('（自动压到以内）') : tr('（未启用自动压缩）')}`
+                        : tr('不限')}
                     </dd>
                   </div>
                   <div>
-                    <dt>背景</dt>
-                    <dd className="mono">{preset.transparent ? '透明' : '不透明'}</dd>
+                    <dt>{tr('背景')}</dt>
+                    <dd className="mono">{preset.transparent ? tr('透明') : tr('不透明')}</dd>
                   </div>
                   <div>
-                    <dt>编码器</dt>
-                    <dd className="mono">{ENCODERS.find((e) => e.id === encoder)?.label}</dd>
+                    <dt>{tr('编码器')}</dt>
+                    <dd className="mono">{tr(ENCODERS.find((e) => e.id === encoder)?.label ?? '')}</dd>
                   </div>
                 </dl>
               </div>
@@ -383,47 +367,43 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                   ◌
                 </span>
                 <div className="hint" style={{ marginTop: 8 }}>
-                  {progress.phase}… {(progress.p * 100).toFixed(0)}%
-                  {elapsed > 0 && <span style={{ opacity: 0.6 }}> · 已用 {elapsed.toFixed(1)}s</span>}
+                  {tr(progress.phase)}… {(progress.p * 100).toFixed(0)}%
+                  {elapsed > 0 && <span style={{ opacity: 0.6 }}> {tr('· 已用')} {elapsed.toFixed(1)}s</span>}
                 </div>
                 {progress.phase === '编码' && (
-                  <div className="hint" style={{ marginTop: 4, opacity: 0.75, maxWidth: 260 }}>
-                    gifski 正在为整段动画挑最优调色板，这一步不返回进度，但一直在跑
-                  </div>
+                  <div className="hint" style={{ marginTop: 4, opacity: 0.75, maxWidth: 260 }}>{tr('gifski 正在为整段动画挑最优调色板，这一步不返回进度，但一直在跑')}</div>
                 )}
               </div>
             )}
             {result && (
               <>
                 <div className={`gif-preview ${preset.transparent ? 'checker' : ''}`}>
-                  {previewUrl && <img ref={previewRef} src={previewUrl} alt="导出预览" />}
+                  {previewUrl && <img ref={previewRef} src={previewUrl} alt={tr('导出预览')} />}
                 </div>
 
                 <div className="report">
                   {result.report.comparedPixels === 0 && (
                     <div className="report-row">
-                      <span className="report-label">色差统计</span>
-                      <span className="report-detail" style={{ gridColumn: '2 / -1' }}>
-                        画面全透明，无可比像素。请添加内容后重试。
-                      </span>
+                      <span className="report-label">{tr('色差统计')}</span>
+                      <span className="report-detail" style={{ gridColumn: '2 / -1' }}>{tr('画面全透明，无可比像素。请添加内容后重试。')}</span>
                     </div>
                   )}
                   <ReportRow
-                    label="文件体积"
+                    label={tr('文件体积')}
                     value={formatBytes(result.usedBytes)}
                     status={overLimit ? 'bad' : preset.maxBytes > 0 ? 'good' : 'neutral'}
                     detail={
                       preset.maxBytes > 0
                         ? overLimit
-                          ? `超出 ${formatBytes(result.usedBytes - preset.maxBytes)}`
-                          : `余量 ${formatBytes(preset.maxBytes - result.usedBytes)}`
+                          ? tr('超出 {0}', (formatBytes(result.usedBytes - preset.maxBytes)))
+                          : tr('余量 {0}', (formatBytes(preset.maxBytes - result.usedBytes)))
                         : undefined
                     }
                   />
                   {result.report.comparedPixels > 0 && (
                     <>
                       <ReportRow
-                        label="平均色差 ΔE"
+                        label={tr('平均色差 ΔE')}
                         value={result.report.meanDeltaE.toFixed(2)}
                         status={
                           result.report.meanDeltaE < 1
@@ -434,14 +414,14 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                         }
                         detail={
                           result.report.meanDeltaE < 1
-                            ? '人眼不可分辨'
+                            ? tr('人眼不可分辨')
                             : result.report.meanDeltaE < 3
-                              ? '细看可察觉'
-                              : '明显偏色'
+                              ? tr('细看可察觉')
+                              : tr('明显偏色')
                         }
                       />
                       <ReportRow
-                        label="95% 分位 ΔE"
+                        label={tr('95% 分位 ΔE')}
                         value={result.report.p95DeltaE.toFixed(2)}
                         status={
                           result.report.p95DeltaE < 2
@@ -452,7 +432,7 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                         }
                       />
                       <ReportRow
-                        label="最差 ΔE"
+                        label={tr('最差 ΔE')}
                         value={result.report.worstDeltaE.toFixed(2)}
                         status={
                           result.report.worstDeltaE < 4
@@ -461,10 +441,10 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                               ? 'warn'
                               : 'bad'
                         }
-                        detail="大面积高误差才算问题"
+                        detail={tr('大面积高误差才算问题')}
                       />
                       <ReportRow
-                        label="色带倾向"
+                        label={tr('色带倾向')}
                         value={result.report.bandingScore.toFixed(1)}
                         status={
                           result.report.bandingScore < 18
@@ -473,34 +453,34 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                               ? 'warn'
                               : 'bad'
                         }
-                        detail="越低渐变更平滑"
+                        detail={tr('越低渐变更平滑')}
                       />
                       <ReportRow
-                        label="比对像素"
+                        label={tr('比对像素')}
                         value={result.report.comparedPixels.toLocaleString()}
                         status="neutral"
-                        detail="透明边缘已剔除"
+                        detail={tr('透明边缘已剔除')}
                       />
                     </>
                   )}
                   <ReportRow
-                    label="实际输出"
+                    label={tr('实际输出')}
                     value={`${result.width}×${result.height}`}
                     status={
                       result.width === outW && result.height === outH ? 'neutral' : 'warn'
                     }
-                    detail={result.width === outW && result.height === outH ? '与设定一致' : '已按引擎限制调整'}
+                    detail={result.width === outW && result.height === outH ? tr('与设定一致') : tr('已按引擎限制调整')}
                   />
                   <ReportRow
-                    label="帧数 / 编码耗时"
-                    value={`${result.frames} 帧 · ${(result.encoderMs / 1000).toFixed(1)}s`}
+                    label={tr('帧数 / 编码耗时')}
+                    value={tr('{0} 帧 · {1}s', (result.frames), ((result.encoderMs / 1000).toFixed(1)))}
                     status="neutral"
                   />
                   <ReportRow
-                    label="每帧色数"
+                    label={tr('每帧色数')}
                     value={`${Math.min(...result.frameColors)}–${Math.max(...result.frameColors)}`}
                     status={Math.min(...result.frameColors) > 200 ? 'good' : 'warn'}
-                    detail={`平均 ${Math.round(result.frameColors.reduce((a, b) => a + b, 0) / Math.max(1, result.frameColors.length))} 色`}
+                    detail={tr('平均 {0} 色', (Math.round(result.frameColors.reduce((a, b) => a + b, 0) / Math.max(1, result.frameColors.length))))}
                   />
                 </div>
 
@@ -515,46 +495,26 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                 {result.note && <div className="note-box">{result.note}</div>}
 
                 <div className="row" style={{ marginTop: 12, gap: 8 }}>
-                  <button className="btn primary grow" onClick={download}>
-                    下载 GIF
-                  </button>
-                  <button className="btn" onClick={run}>
-                    重新编码
-                  </button>
+                  <button className="btn primary grow" onClick={download}>{tr('下载 GIF')}</button>
+                  <button className="btn" onClick={run}>{tr('重新编码')}</button>
                 </div>
 
                 <div className="hint" style={{ marginTop: 10, lineHeight: 1.6 }}>
                   {presetId === 'wechat-sticker' ? (
-                    <>
-                      投稿微信表情开放平台前请确认：240×240、透明底、≤500KB、时长 ≤3 秒。
-                      一套需 8~24 张，且须全部为动态或全部为静态。
-                    </>
+                    <>{tr('投稿微信表情开放平台前请确认：240×240、透明底、≤500KB、时长 ≤3 秒。 一套需 8~24 张，且须全部为动态或全部为静态。')}</>
                   ) : presetId === 'xhs-chat' ? (
-                    <>
-                      小红书群聊与评论表情走「表情包」面板发送，300×300 透明底最稳。
-                      动图建议控制在 2 秒内的短循环，体积压到 2MB 内，加载更快、不易被转成静态图。
-                    </>
+                    <>{tr('小红书群聊与评论表情走「表情包」面板发送，300×300 透明底最稳。 动图建议控制在 2 秒内的短循环，体积压到 2MB 内，加载更快、不易被转成静态图。')}</>
                   ) : presetId === 'douyin-chat' ? (
-                    <>
-                      抖音群聊只有走「表情包 → 添加自定义表情」才能保留动态，直接发图文会被转成静帧。
-                      单张建议 ≤5MB、时长 2 秒内，240×240 是表情面板的实际显示尺寸，做更大只是白占体积。
-                    </>
+                    <>{tr('抖音群聊只有走「表情包 → 添加自定义表情」才能保留动态，直接发图文会被转成静帧。 单张建议 ≤5MB、时长 2 秒内，240×240 是表情面板的实际显示尺寸，做更大只是白占体积。')}</>
                   ) : preset.platform === 'xiaohongshu' ? (
-                    <>
-                      小红书正文 GIF 上限 10MB，但笔记里内嵌显示宽度只有 540px 左右，
-                      导出 540 宽就够清晰，体积还能小一半以上。若上传后不动，
-                      说明被转成了静态图，可改成 3 秒内的短循环或改发 WebP。
-                    </>
+                    <>{tr('小红书正文 GIF 上限 10MB，但笔记里内嵌显示宽度只有 540px 左右， 导出 540 宽就够清晰，体积还能小一半以上。若上传后不动， 说明被转成了静态图，可改成 3 秒内的短循环或改发 WebP。')}</>
                   ) : (
-                    <>导出后可直接分享。朋友圈动图建议控制在 5MB 内，首帧要能独立表达信息。</>
+                    <>{tr('导出后可直接分享。朋友圈动图建议控制在 5MB 内，首帧要能独立表达信息。')}</>
                   )}
                 </div>
 
                 {(presetId === 'xhs-chat' || presetId === 'douyin-chat') && (
-                  <div className="hint" style={{ marginTop: 6, lineHeight: 1.6 }}>
-                    添加方式：先把这个 GIF 存进相册 → 在聊天框点「表情 / 贴纸」→ 找到「添加」或
-                    「+」→ 从相册选这张 GIF。直接从相册当图片发送，平台会压成静态图。
-                  </div>
+                  <div className="hint" style={{ marginTop: 6, lineHeight: 1.6 }}>{tr('添加方式：先把这个 GIF 存进相册 → 在聊天框点「表情 / 贴纸」→ 找到「添加」或 「+」→ 从相册选这张 GIF。直接从相册当图片发送，平台会压成静态图。')}</div>
                 )}
               </>
             )}

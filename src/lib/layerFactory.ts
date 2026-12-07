@@ -1,6 +1,7 @@
 import type { ShapeLayer, StickerLayer, TextLayer } from '../lib/types';
 import { getSticker, STICKERS } from '../lib/stickers';
 import { uid } from '../store/editor';
+import { tr } from './i18n';
 
 /**
  * 新建图层的默认值。
@@ -13,12 +14,12 @@ import { uid } from '../store/editor';
 export function makeTextLayer(sceneWidth: number): TextLayer {
   return {
     id: uid('layer'),
-    name: '文字',
+    name: tr('文字'),
     type: 'text',
     visible: true,
     keyframes: [],
     base: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
-    text: '双击编辑文字',
+    text: tr('双击编辑文字'),
     fontFamily: "'PingFang SC', 'Microsoft YaHei', sans-serif",
     fontSize: Math.round(sceneWidth * 0.075),
     fontWeight: 700,
@@ -39,7 +40,7 @@ export function makeShapeLayer(
 ): ShapeLayer {
   return {
     id: uid('layer'),
-    name: shape === 'rect' ? '矩形' : shape === 'ellipse' ? '圆形' : '三角形',
+    name: shape === 'rect' ? tr('矩形') : shape === 'ellipse' ? tr('圆形') : tr('三角形'),
     type: 'shape',
     visible: true,
     keyframes: [],

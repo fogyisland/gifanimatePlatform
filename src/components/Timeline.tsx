@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '../store/editor';
 import { fixed, tidy } from '../lib/format';
+import { tr } from '../lib/i18n';
 
 export default function Timeline() {
   const scene = useEditor((s) => s.scene);
@@ -75,28 +76,26 @@ export default function Timeline() {
         <button
           className="btn primary icon"
           onClick={togglePlay}
-          title="播放/暂停 (空格)"
-          aria-label={playing ? '暂停' : '播放'}
+          title={tr('播放/暂停 (空格)')}
+          aria-label={playing ? tr('暂停') : tr('播放')}
         >
           {playing ? '❚❚' : '▶'}
         </button>
-        <button className="btn ghost icon" onClick={() => setTime(0)} title="回到开头" aria-label="回到开头">
+        <button className="btn ghost icon" onClick={() => setTime(0)} title={tr('回到开头')} aria-label={tr('回到开头')}>
           ⏮
         </button>
         <div className="time-readout mono" aria-live="off">
           {fixed(time, 2)}
           <span style={{ color: 'var(--text-faint)' }}> / {fixed(scene.duration, 2)}s</span>
         </div>
-        <span className="tag">{frameCount} 帧</span>
+        <span className="tag">{frameCount} {tr('帧')}</span>
         <span className="tag">{scene.fps} fps</span>
         <button
           className="btn sm"
           onClick={() => selectedId && addKeyframe(selectedId)}
           disabled={!selectedId}
-          title={selectedId ? '在当前位置插入关键帧 (K)' : '先选中一个图层'}
-        >
-          ◆ 插帧
-        </button>
+          title={selectedId ? tr('在当前位置插入关键帧 (K)') : tr('先选中一个图层')}
+        >{tr('◆ 插帧')}</button>
       </div>
 
       <div className="timeline-body">
@@ -105,11 +104,11 @@ export default function Timeline() {
           ref={trackRef}
           role="slider"
           tabIndex={0}
-          aria-label="时间轴"
+          aria-label={tr('时间轴')}
           aria-valuemin={0}
           aria-valuemax={scene.duration}
           aria-valuenow={Math.round(time * 100) / 100}
-          aria-valuetext={`${fixed(time, 2)} 秒，第 ${Math.round(time * scene.fps) + 1} 帧`}
+          aria-valuetext={tr('{0} 秒，第 {1} 帧', (fixed(time, 2)), (Math.round(time * scene.fps) + 1))}
           onPointerDown={(e) => {
             scrubbing.current = true;
             seek(e.clientX);
@@ -152,7 +151,7 @@ export default function Timeline() {
           {hover && !scrubbing.current && (
             <div className="track-hover" style={{ left: `${hover.x * 100}%` }}>
               <span className="mono">
-                {fixed(hover.t, 2)}s · 帧 {Math.round(hover.t * scene.fps) + 1}
+                {fixed(hover.t, 2)}{tr('s · 帧')} {Math.round(hover.t * scene.fps) + 1}
               </span>
             </div>
           )}
@@ -163,7 +162,7 @@ export default function Timeline() {
               className={`kf-mark ${k.sel ? 'sel' : ''}`}
               style={{ left: `${(k.t / scene.duration) * 100}%` }}
               title={`${k.name} @ ${fixed(k.t, 2)}s`}
-              aria-label={`跳到 ${k.name} 的关键帧，${fixed(k.t, 2)} 秒`}
+              aria-label={tr('跳到 {0} 的关键帧，{1} 秒', (k.name), (fixed(k.t, 2)))}
               onClick={(e) => {
                 e.stopPropagation();
                 setTime(k.t);

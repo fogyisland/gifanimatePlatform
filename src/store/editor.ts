@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Asset, Keyframe, Layer, Scene, TransformState } from '../lib/types';
 import { getPreset, PRESETS } from '../lib/presets';
+import { tr } from '../lib/i18n';
 
 let seq = 1;
 export function uid(prefix = 'id'): string {
@@ -260,7 +261,7 @@ export const useEditor = create<EditorState>((set, get) => {
       // 同样不能 JSON 深拷贝：序列图层的 frames 会变成空对象
       const copy: Layer = cloneLayer(src);
       copy.id = uid('layer');
-      copy.name = `${src.name} 副本`;
+      copy.name = tr('{0} 副本', (src.name));
       copy.base = { ...copy.base, x: copy.base.x + 24, y: copy.base.y + 24 };
       get().addLayer(copy);
     },

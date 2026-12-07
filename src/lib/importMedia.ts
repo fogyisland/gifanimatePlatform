@@ -8,6 +8,7 @@
 
 import type { FrameSequence } from './types';
 import { IMPORT_FRAME_BUDGET, maxImportFrames } from './presets';
+import { tr } from './i18n';
 
 export interface ImportOptions {
   /** 目标采样帧率（视频用），默认 12 */
@@ -26,7 +27,7 @@ function canvasOf(w: number, h: number) {
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('无法创建画布');
+  if (!ctx) throw new Error(tr('无法创建画布'));
   return { c, ctx };
 }
 
@@ -109,7 +110,7 @@ function waitEvent(el: HTMLElement, name: string, timeoutMs = 8000): Promise<voi
   return new Promise((resolve, reject) => {
     const t = window.setTimeout(() => {
       cleanup();
-      reject(new Error(`等待 ${name} 超时`));
+      reject(new Error(tr('等待 {0} 超时', (name))));
     }, timeoutMs);
     const onOk = () => {
       cleanup();
@@ -117,7 +118,7 @@ function waitEvent(el: HTMLElement, name: string, timeoutMs = 8000): Promise<voi
     };
     const onErr = () => {
       cleanup();
-      reject(new Error('视频解码失败，可能是浏览器不支持的编码格式'));
+      reject(new Error(tr('视频解码失败，可能是浏览器不支持的编码格式')));
     };
     function cleanup() {
       window.clearTimeout(t);
@@ -156,7 +157,7 @@ export async function videoToFrames(file: File, opts: ImportOptions = {}): Promi
     await waitEvent(video, 'loadedmetadata', 15000);
     const vw = video.videoWidth;
     const vh = video.videoHeight;
-    if (!vw || !vh) throw new Error('无法读取视频尺寸');
+    if (!vw || !vh) throw new Error(tr('无法读取视频尺寸'));
 
     // 部分浏览器不解 metadata 里的 duration，需要显式 seek 一下
     let duration = video.duration;
@@ -167,7 +168,7 @@ export async function videoToFrames(file: File, opts: ImportOptions = {}): Promi
       video.currentTime = 0;
       await waitEvent(video, 'seeked', 8000);
     }
-    if (!Number.isFinite(duration) || duration <= 0) throw new Error('无法读取视频时长');
+    if (!Number.isFinite(duration) || duration <= 0) throw new Error(tr('无法读取视频时长'));
 
     const seconds = opts.maxSeconds && opts.maxSeconds > 0 ? Math.min(duration, opts.maxSeconds) : duration;
     const { w: tw, h: th } = planSize(vw, vh, maxDim);
@@ -212,7 +213,7 @@ export async function videoToFrames(file: File, opts: ImportOptions = {}): Promi
 
         // 抽帧期间任何一次视频错误都要显式失败，否则会让用户对着进度条干等
         const guard = window.setTimeout(
-          () => done(new Error('视频解码超时，请缩短截取时长或换一个编码格式')),
+          () => done(new Error(tr('视频解码超时，请缩短截取时长或换一个编码格式'))),
           Math.max(20000, seconds * 4000)
         );
 
@@ -245,7 +246,7 @@ export async function videoToFrames(file: File, opts: ImportOptions = {}): Promi
           else requestAnimationFrame(() => onFrame(0, { mediaTime: video.currentTime }));
         };
 
-        video.addEventListener('error', () => done(new Error('视频解码失败')), { once: true });
+        video.addEventListener('error', () => done(new Error(tr('视频解码失败'))), { once: true });
         video
           .play()
           .then(requestFrame)
@@ -348,8 +349,8 @@ export async function imagesToFrames(
   opts: ImportOptions = {}
 ): Promise<FrameSetResult> {
   const list = sortByName(files.filter(isImageFile));
-  if (list.length === 0) throw new Error('文件夹里没有可用的图片');
-  if (list.length < 2) throw new Error('至少需要 2 张图片才能组成序列帧');
+  if (list.length === 0) throw new Error(tr('文件夹里没有可用的图片'));
+  if (list.length < 2) throw new Error(tr('至少需要 2 张图片才能组成序列帧'));
 
   const first = await createImageBitmap(list[0]);
   const maxDim = opts.maxDim ?? 1024;

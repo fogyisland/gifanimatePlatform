@@ -24,3 +24,6 @@ desktop.ini
 # 本地临时文件
 .admin
 tmp/
+
+# 收款码原件：站点用的是 public/receive-mark.jpg，根目录这份不必入库
+/receiveMark.jpg

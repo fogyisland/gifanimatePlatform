@@ -1,5 +1,6 @@
 import { decodeGif } from './gifDecode';
 import type { FrameSequence } from './types';
+import { tr } from './i18n';
 
 export type GifFrames = FrameSequence;
 
@@ -8,7 +9,7 @@ function canvasOf(w: number, h: number) {
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('无法创建画布');
+  if (!ctx) throw new Error(tr('无法创建画布'));
   return { c, ctx };
 }
 
@@ -18,7 +19,7 @@ function canvasOf(w: number, h: number) {
  */
 export async function gifBytesToFrames(bytes: Uint8Array): Promise<GifFrames> {
   const gif = decodeGif(bytes);
-  if (!gif.frames.length) throw new Error('该 GIF 没有可用的帧');
+  if (!gif.frames.length) throw new Error(tr('该 GIF 没有可用的帧'));
 
   const { c, ctx } = canvasOf(gif.width, gif.height);
   const frames: ImageData[] = [];
@@ -56,9 +57,9 @@ async function decodeWithImageDecoder(file: File): Promise<GifFrames> {
   const dec = new ImageDecoder({ data, type: 'image/gif' });
   await dec.completed;
   const track = dec.tracks.selectedTrack;
-  if (!track) throw new Error('无法读取 GIF 轨道');
+  if (!track) throw new Error(tr('无法读取 GIF 轨道'));
   const count = track.frameCount;
-  if (!count) throw new Error('GIF 帧数为 0');
+  if (!count) throw new Error(tr('GIF 帧数为 0'));
 
   const frames: ImageData[] = [];
   const delays: number[] = [];
@@ -69,7 +70,7 @@ async function decodeWithImageDecoder(file: File): Promise<GifFrames> {
     const first = await dec.decode({ frameIndex: 0 });
     const w = first.image.displayWidth;
     const h = first.image.displayHeight;
-    if (!w || !h) throw new Error('GIF 尺寸无效');
+    if (!w || !h) throw new Error(tr('GIF 尺寸无效'));
     const { ctx } = canvasOf(w, h);
 
     const take = (image: VideoFrame) => {

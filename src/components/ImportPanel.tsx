@@ -10,6 +10,7 @@ import {
 import { useEditor, uid } from '../store/editor';
 import { IMPORT_FRAME_BUDGET } from '../lib/presets';
 import type { FrameSequence, SequenceLayer } from '../lib/types';
+import { tr } from '../lib/i18n';
 
 type Kind = 'gif' | 'video' | 'frames';
 
@@ -81,7 +82,7 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
         });
         setFrames(fr);
         if (meta.duration > maxSeconds) {
-          setNote(`视频共 ${meta.duration.toFixed(1)}s，已取前 ${maxSeconds}s。`);
+          setNote(tr('视频共 {0}s，已取前 {1}s。', (meta.duration.toFixed(1)), (maxSeconds)));
         }
       } else {
         const fr = await imagesToFrames(list, {
@@ -90,7 +91,7 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
           onProgress: (done, total) => setProgress({ done, total }),
         });
         if (fr.skipped > 0) {
-          setNote(`为控制内存，按间隔抽稀了 ${fr.skipped} 帧，仅保留 ${fr.frames.length} 帧。`);
+          setNote(tr('为控制内存，按间隔抽稀了 {0} 帧，仅保留 {1} 帧。', (fr.skipped), (fr.frames.length)));
         }
         setFrames(fr);
       }
@@ -104,11 +105,11 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
   const accept = (list: File[]) => {
     const k = judge(list);
     if (!k) {
-      setErr('没有识别到可用素材：请选 GIF、视频，或包含 2 张以上图片的文件夹。');
+      setErr(tr('没有识别到可用素材：请选 GIF、视频，或包含 2 张以上图片的文件夹。'));
       return;
     }
     if (k === 'image') {
-      setErr('只有 1 张图片，请用左侧「图片」按钮添加，或选择多于 1 张的文件夹做序列帧。');
+      setErr(tr('只有 1 张图片，请用左侧「图片」按钮添加，或选择多于 1 张的文件夹做序列帧。'));
       return;
     }
     setFiles(list);
@@ -213,8 +214,8 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
       <div className="modal import-modal" onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
           <div>
-            <div className="modal-title">导入素材</div>
-            <div className="hint">{KIND_HINT[kind]}</div>
+            <div className="modal-title">{tr('导入素材')}</div>
+            <div className="hint">{tr(KIND_HINT[kind])}</div>
           </div>
           <button className="btn ghost icon" onClick={onClose}>
             ×
@@ -239,24 +240,24 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
                 onChange={(e) => e.target.files && accept(Array.from(e.target.files))}
               />
               <div className="dropzone-icon">⇪</div>
-              <div className="dropzone-title">{files.length ? `${files.length} 个文件` : '拖入文件，或点击选择'}</div>
+              <div className="dropzone-title">{files.length ? tr('{0} 个文件', (files.length)) : tr('拖入文件，或点击选择')}</div>
               <div className="hint">
                 {files.length
                   ? files
                       .slice(0, 3)
                       .map((f) => f.name)
-                      .join(' · ') + (files.length > 3 ? ` 等 ${files.length} 个` : '')
-                  : 'GIF / MP4 / WebM / MOV，可多选'}
+                      .join(' · ') + (files.length > 3 ? tr(' 等 {0} 个', (files.length)) : '')
+                  : tr('GIF / MP4 / WebM / MOV，可多选')}
               </div>
             </label>
 
             <button
               className="dropzone dropzone-compact"
               onClick={() => folderRef.current?.click()}
-              title="把整个文件夹的图片按顺序做成逐帧动画"
+              title={tr('把整个文件夹的图片按顺序做成逐帧动画')}
             >
-              <div className="dropzone-title">选择图片文件夹</div>
-              <div className="hint">按文件名自然排序 → 逐帧序列</div>
+              <div className="dropzone-title">{tr('选择图片文件夹')}</div>
+              <div className="hint">{tr('按文件名自然排序 → 逐帧序列')}</div>
             </button>
             <input
               ref={folderRef}
@@ -271,8 +272,7 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
 
           {busy && (
             <div className="hint" style={{ marginTop: 10 }}>
-              <span className="spin">◌</span> 解码中…
-              {progress.total > 0 && ` ${progress.done}/${progress.total}`}
+              <span className="spin">◌</span> {tr('解码中…')}{progress.total > 0 && ` ${progress.done}/${progress.total}`}
             </div>
           )}
           {err && (
@@ -289,8 +289,7 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
           {kind === 'video' && (
             <div className="import-params">
               <div className="field grow">
-                <label>
-                  抽帧帧率 <span className="val">{fps} fps</span>
+                <label>{tr('抽帧帧率')} <span className="val">{fps} fps</span>
                 </label>
                 <input
                   type="range"
@@ -301,9 +300,8 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
                 />
               </div>
               <div className="field grow">
-                <label>
-                  取前 <span className="val">{maxSeconds}s</span>
-                  {videoMeta ? ` / 共 ${videoMeta.duration.toFixed(1)}s` : ''}
+                <label>{tr('取前')} <span className="val">{maxSeconds}s</span>
+                  {videoMeta ? tr(' / 共 {0}s', (videoMeta.duration.toFixed(1))) : ''}
                 </label>
                 <input
                   type="range"
@@ -314,9 +312,7 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
                   onChange={(e) => setMaxSeconds(Number(e.target.value))}
                 />
               </div>
-              <button className="btn sm" onClick={reextract} disabled={busy || !files.length}>
-                重新抽帧
-              </button>
+              <button className="btn sm" onClick={reextract} disabled={busy || !files.length}>{tr('重新抽帧')}</button>
             </div>
           )}
 
@@ -325,21 +321,21 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
               <div className="import-stats">
                 <div className="stat">
                   <div className="stat-val mono">{frames.frames.length}</div>
-                  <div className="stat-label">帧数</div>
+                  <div className="stat-label">{tr('帧数')}</div>
                 </div>
                 <div className="stat">
                   <div className="stat-val mono">
                     {frames.width}×{frames.height}
                   </div>
-                  <div className="stat-label">尺寸</div>
+                  <div className="stat-label">{tr('尺寸')}</div>
                 </div>
                 <div className="stat">
                   <div className="stat-val mono">{(frames.totalMs / 1000).toFixed(2)}s</div>
-                  <div className="stat-label">时长</div>
+                  <div className="stat-label">{tr('时长')}</div>
                 </div>
                 <div className="stat">
                   <div className="stat-val mono">{(frames.totalMs / frames.frames.length).toFixed(0)}ms</div>
-                  <div className="stat-label">每帧</div>
+                  <div className="stat-label">{tr('每帧')}</div>
                 </div>
               </div>
 
@@ -353,10 +349,7 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
               </div>
 
               {overBudget && (
-                <div className="warn-box" style={{ marginTop: 10 }}>
-                  ⚠ 这批素材占约 {estMb.toFixed(0)} MB 帧内存，超出建议上限（
-                  {IMPORT_FRAME_BUDGET / 1048576} MB）。可降低尺寸或减少帧数，否则编辑时会卡顿。
-                </div>
+                <div className="warn-box" style={{ marginTop: 10 }}>{tr('⚠ 这批素材占约')} {estMb.toFixed(0)} {tr('MB 帧内存，超出建议上限（')}{IMPORT_FRAME_BUDGET / 1048576} {tr('MB）。可降低尺寸或减少帧数，否则编辑时会卡顿。')}</div>
               )}
 
               <div className="row" style={{ marginTop: 12, gap: 6 }}>
@@ -364,22 +357,16 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
                   className={`btn sm ${asAnimation ? 'primary' : ''}`}
                   onClick={() => setAsAnimation(true)}
                 >
-                  {kind === 'video' ? '作为动画图层' : kind === 'frames' ? '作为逐帧动画' : '作为动画图层'}
+                  {kind === 'video' ? tr('作为动画图层') : kind === 'frames' ? tr('作为逐帧动画') : tr('作为动画图层')}
                 </button>
                 <button
                   className={`btn sm ${!asAnimation ? 'primary' : ''}`}
                   onClick={() => setAsAnimation(false)}
-                >
-                  仅首帧
-                </button>
+                >{tr('仅首帧')}</button>
               </div>
 
-              <button className="btn primary" style={{ width: '100%', marginTop: 12 }} onClick={commit}>
-                导入到画布
-              </button>
-              <div className="hint" style={{ marginTop: 6, textAlign: 'center' }}>
-                导入后它会是一个普通图层：可以叠文字与小物件、套动画预设、打关键帧，再统一导出。
-              </div>
+              <button className="btn primary" style={{ width: '100%', marginTop: 12 }} onClick={commit}>{tr('导入到画布')}</button>
+              <div className="hint" style={{ marginTop: 6, textAlign: 'center' }}>{tr('导入后它会是一个普通图层：可以叠文字与小物件、套动画预设、打关键帧，再统一导出。')}</div>
             </>
           )}
         </div>

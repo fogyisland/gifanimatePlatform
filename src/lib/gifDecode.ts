@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * 极简 GIF 解码器。
  *
@@ -175,7 +176,7 @@ const INTERLACE_PASSES: Array<[number, number]> = [
 export function decodeGif(input: Uint8Array): DecodedGif {
   const r = new Reader(input);
   const sig = String.fromCharCode(...r.bytes(6));
-  if (sig !== 'GIF89a' && sig !== 'GIF87a') throw new Error('不是有效的 GIF 文件');
+  if (sig !== 'GIF89a' && sig !== 'GIF87a') throw new Error(tr('不是有效的 GIF 文件'));
 
   const width = r.u16();
   const height = r.u16();
@@ -249,7 +250,7 @@ export function decodeGif(input: Uint8Array): DecodedGif {
       table = r.bytes(size * 3).slice();
       hasLocalPalettes = true;
     }
-    if (!table) throw new Error('GIF 缺少颜色表');
+    if (!table) throw new Error(tr('GIF 缺少颜色表'));
 
     const interlaced = Boolean(ipacked & 0x40);
 

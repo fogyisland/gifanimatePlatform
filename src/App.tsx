@@ -13,6 +13,8 @@ import { useEditor } from './store/editor';
 import { loadImageAsset } from './lib/assets';
 import { isImageFile, isVideoFile } from './lib/importMedia';
 import { loadLocal, parseProject, saveLocal, serializeProject } from './lib/project';
+import { tr } from './lib/i18n';
+import LangToggle from './components/LangToggle';
 
 export default function App() {
   const [view, setView] = useState<'landing' | 'editor' | 'about'>('landing');
@@ -41,21 +43,21 @@ export default function App() {
     const st = useEditor.getState();
     // 走 serializeProject 而不是直接存 scene：序列图层的 frames 是 ImageData，
     // 直接 JSON.stringify 会变成一堆空对象，恢复后动画就没了。
-    const json = serializeProject('未命名工程', st.presetId, st.scene);
+    const json = serializeProject(tr('未命名工程'), st.presetId, st.scene);
     const payload = JSON.parse(json);
     saveLocal(payload);
     setHasLocal(true);
     const dropped: string[] = payload.droppedLayers ?? [];
     if (dropped.length) {
-      notify(`已存到浏览器本地（序列素材不入档：${dropped.join('、')}）`);
+      notify(tr('已存到浏览器本地（序列素材不入档：{0}）', dropped.map((n) => tr(n)).join(tr('、'))));
     } else {
-      notify('已存到浏览器本地');
+      notify(tr('已存到浏览器本地'));
     }
   };
 
   const exportProject = () => {
     const st = useEditor.getState();
-    const json = serializeProject('未命名工程', st.presetId, st.scene);
+    const json = serializeProject(tr('未命名工程'), st.presetId, st.scene);
     const dropped: string[] = JSON.parse(json).droppedLayers ?? [];
     const blob = new Blob([json], { type: 'application/json' });
     const a = document.createElement('a');
@@ -63,7 +65,7 @@ export default function App() {
     a.download = `colortrue-project-${Date.now().toString(36)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    notify(dropped.length ? `工程已导出（序列素材需重新导入：${dropped.join('、')}）` : '工程文件已导出');
+    notify(dropped.length ? tr('工程已导出（序列素材需重新导入：{0}）', dropped.map((n) => tr(n)).join(tr('、'))) : tr('工程文件已导出'));
   };
 
   const openProject = () => {
@@ -82,9 +84,9 @@ export default function App() {
           presetId: proj.presetId,
           selectedLayerId: null,
         });
-        notify('工程已载入');
+        notify(tr('工程已载入'));
       } catch (e) {
-        notify(e instanceof Error ? e.message : '无法读取工程文件');
+        notify(e instanceof Error ? e.message : tr('无法读取工程文件'));
       }
     };
     input.click();
@@ -99,7 +101,7 @@ export default function App() {
       selectedLayerId: null,
       time: 0,
     });
-    notify('已恢复上次保存的工程');
+    notify(tr('已恢复上次保存的工程'));
   };
 
   useEffect(() => {
@@ -168,7 +170,7 @@ export default function App() {
         radius: 0,
       });
     }
-    if (images.length) notify(`已导入 ${images.length} 张图片`);
+    if (images.length) notify(tr('已导入 {0} 张图片', (images.length)));
   };
 
   // 用 hash 做最小路由：关于页能被直接链接、刷新后也停在原处，
@@ -203,49 +205,38 @@ export default function App() {
   return (
     <div className="app">
       <header className="appbar">
-        <div className="brand" onClick={() => go('landing')} title="返回首页">
+        <div className="brand" onClick={() => go('landing')} title={tr('返回首页')}>
           <span className="brand-mark" />
-          <span className="brand-name">原色 GIF 工坊</span>
+          <span className="brand-name">{tr('原色 GIF 工坊')}</span>
           <span className="brand-badge">ColorTrue</span>
         </div>
 
         <div className="appbar-actions">
-          <button className="btn ghost sm" onClick={undo} disabled={!history.length} title="撤销 Ctrl+Z">
-            ↶ 撤销
-          </button>
-          <button className="btn ghost sm" onClick={redo} disabled={!future.length} title="重做 Ctrl+Shift+Z">
-            ↷ 重做
-          </button>
+          <button className="btn ghost sm" onClick={undo} disabled={!history.length} title={tr('撤销 Ctrl+Z')}>{tr('↶ 撤销')}</button>
+          <button className="btn ghost sm" onClick={redo} disabled={!future.length} title={tr('重做 Ctrl+Shift+Z')}>{tr('↷ 重做')}</button>
           <div className="appbar-sep" />
-          <button className="btn ghost sm" onClick={() => setShowTemplates(true)}>
-            模板
-          </button>
+          <button className="btn ghost sm" onClick={() => setShowTemplates(true)}>{tr('模板')}</button>
           <div className="dropdown">
-            <button className="btn ghost sm">工程 ▾</button>
+            <button className="btn ghost sm">{tr('工程 ▾')}</button>
             <div className="dropdown-menu">
-              <button onClick={saveProject}>保存到本地</button>
-              {hasLocal && <button onClick={restoreLocal}>恢复上次保存</button>}
-              <button onClick={exportProject}>导出 .json</button>
-              <button onClick={openProject}>打开 .json</button>
+              <button onClick={saveProject}>{tr('保存到本地')}</button>
+              {hasLocal && <button onClick={restoreLocal}>{tr('恢复上次保存')}</button>}
+              <button onClick={exportProject}>{tr('导出 .json')}</button>
+              <button onClick={openProject}>{tr('打开 .json')}</button>
             </div>
           </div>
-          <button className="btn ghost sm" onClick={() => setShowImport(true)}>
-            导入素材
-          </button>
-          <button className="btn ghost sm" onClick={() => go('about')} title="项目与作者信息">
-            关于
-          </button>
+          <button className="btn ghost sm" onClick={() => setShowImport(true)}>{tr('导入素材')}</button>
+          <button className="btn ghost sm" onClick={() => go('about')} title={tr('项目与作者信息')}>{tr('关于')}</button>
+          <LangToggle />
           <button
             className="btn ghost icon"
             onClick={() => setShowShortcuts(true)}
-            title="键盘快捷键 (?)"
-            aria-label="键盘快捷键"
+            title={tr('键盘快捷键 (?)')}
+            aria-label={tr('键盘快捷键')}
           >
             ?
           </button>
-          <button className="btn primary sm" onClick={() => setShowExport(true)}>
-            导出 GIF · Ctrl+E
-          </button>
+          <button className="btn primary sm" onClick={() => setShowExport(true)}>{tr('导出 GIF · Ctrl+E')}</button>
         </div>
       </header>
 
@@ -276,8 +267,8 @@ export default function App() {
           onImported={({ frames, kind }) => {
             setShowImport(false);
             setImportFiles([]);
-            const label = kind === 'video' ? '视频' : kind === 'frames' ? '序列帧' : 'GIF';
-            notify(`已导入 ${label} · ${frames} 帧`);
+            const label = kind === 'video' ? tr('视频') : kind === 'frames' ? tr('序列帧') : 'GIF';
+            notify(tr('已导入 {0} · {1} 帧', (label), (frames)));
           }}
         />
       )}

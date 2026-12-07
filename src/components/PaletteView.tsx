@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, assetStore } from '../store/editor';
 import { drawScene, createCanvas } from '../lib/renderer';
+import { tr } from '../lib/i18n';
 
 /**
  * 调色板可视化：把当前帧的像素聚类成 256 色，
@@ -67,11 +68,9 @@ export default function PaletteView() {
   return (
     <div className="palette-view">
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-        <span className="panel-title" style={{ margin: 0 }}>
-          当前帧色彩
-        </span>
+        <span className="panel-title" style={{ margin: 0 }}>{tr('当前帧色彩')}</span>
         <span className={`tag ${over256 ? 'warn' : 'good'}`}>
-          {uniqueCount} 色{over256 ? ' → 需量化' : ' → 无损'}
+          {uniqueCount} {tr('色')}{over256 ? tr(' → 需量化') : tr(' → 无损')}
         </span>
       </div>
       <div className="palette-strip">
@@ -84,11 +83,9 @@ export default function PaletteView() {
           />
         ))}
       </div>
-      <div className="hint" style={{ marginTop: 5 }}>
-        前 {colors.length} 个主色覆盖 {Math.min(100, coverage * 100).toFixed(1)}% 画面。
-        {over256
-          ? ' GIF 上限 256 色，超出部分会被压缩 —— 这正是普通工具掉色的根源。'
-          : ' 色彩在此处可直接无损写入 GIF。'}
+      <div className="hint" style={{ marginTop: 5 }}>{tr('前')} {colors.length} {tr('个主色覆盖')} {Math.min(100, coverage * 100).toFixed(1)}{tr('% 画面。')}{over256
+          ? tr(' GIF 上限 256 色，超出部分会被压缩 —— 这正是普通工具掉色的根源。')
+          : tr(' 色彩在此处可直接无损写入 GIF。')}
       </div>
     </div>
   );

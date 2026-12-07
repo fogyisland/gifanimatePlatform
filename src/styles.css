@@ -2271,6 +2271,83 @@ input[type='range']::-moz-range-thumb {
   max-width: 820px;
 }
 
+/* 支持作者：Star 按钮与收款码并排，窄屏自动换行 */
+.about-lead {
+  max-width: 820px;
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text-dim);
+}
+
+.about-donate {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.donate-star {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  color: var(--text);
+  transition: 0.14s;
+}
+
+.donate-star:hover {
+  border-color: var(--accent);
+}
+
+.donate-star-icon {
+  font-size: 20px;
+  line-height: 1;
+  color: #e8a33d;
+}
+
+.donate-star strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.donate-star small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.donate-qr {
+  margin: 0;
+  padding: 12px 14px 10px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+  text-align: center;
+}
+
+.donate-qr img {
+  display: block;
+  /* 收款码是竖版图（1118×1524），必须按比例缩放，强制正方形会把二维码压扁扫不出来 */
+  width: 200px;
+  height: auto;
+  border-radius: 6px;
+}
+
+.donate-qr figcaption {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
 .about-teaser {
   display: flex;
   align-items: center;

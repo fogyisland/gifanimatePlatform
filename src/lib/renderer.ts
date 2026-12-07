@@ -2,6 +2,7 @@ import type { Asset, Layer, Scene, SequenceLayer } from './types';
 import { resolveTransform, typewriterCount } from './anim';
 import { drawSticker } from './stickers';
 import { enhanceFrame, needsEnhance } from './enhance';
+import { tr } from './i18n';
 
 export interface RenderOptions {
   /** 时间（秒） */
@@ -343,6 +344,6 @@ export function createCanvas(width: number, height: number): {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: true });
-  if (!ctx) throw new Error('无法创建 2D 画布上下文');
+  if (!ctx) throw new Error(tr('无法创建 2D 画布上下文'));
   return { canvas, ctx };
 }

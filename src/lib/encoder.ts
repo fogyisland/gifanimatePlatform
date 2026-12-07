@@ -3,6 +3,7 @@ import { drawScene, createCanvas } from './renderer';
 import { decodeGif } from './gifDecode';
 import { rgbToLab, deltaE2000, rgbToOklab } from './color';
 import { FRAME_MEMORY_BUDGET, maxFramesFor } from './presets';
+import { tr } from './i18n';
 
 export type EncoderPreset = 'gifski' | 'gifenc-fast' | 'gifenc-small';
 
@@ -60,10 +61,10 @@ export function checkFrameBudget(
   return {
     ok: false,
     message:
-      `这个尺寸下 ${frames} 帧需要约 ${(bytes / 1048576).toFixed(0)} MB 帧缓存，` +
-      `超出浏览器安全上限（≈${(FRAME_MEMORY_BUDGET / 1048576).toFixed(0)} MB）。\n` +
-      `当前 ${width}×${height} 最多约 ${maxF} 帧（22 秒内按 ${maxFps}fps）。\n` +
-      `建议：把尺寸降到 720 以内，或把帧率/时长调小。GIF 在 720 宽已经足够清晰。`,
+      tr('这个尺寸下 {0} 帧需要约 {1} MB 帧缓存，', (frames), ((bytes / 1048576).toFixed(0))) +
+      tr('超出浏览器安全上限（≈{0} MB）。\n', ((FRAME_MEMORY_BUDGET / 1048576).toFixed(0))) +
+      tr('当前 {0}×{1} 最多约 {2} 帧（22 秒内按 {3}fps）。\n', (width), (height), (maxF), (maxFps)) +
+      tr(`建议：把尺寸降到 720 以内，或把帧率/时长调小。GIF 在 720 宽已经足够清晰。`),
   };
 }
 
@@ -197,8 +198,8 @@ async function encodeGifski(
       }
       reject(
         new GifskiTimeoutError(
-          `编码超时（超过 ${Math.round(budgetMs / 1000)} 秒未完成）。帧数或尺寸偏大时可能发生，` +
-            `请把帧率或时长调小后重试；下次编码会自动改用兼容模式。`
+          tr('编码超时（超过 {0} 秒未完成）。帧数或尺寸偏大时可能发生，', (Math.round(budgetMs / 1000))) +
+            tr(`请把帧率或时长调小后重试；下次编码会自动改用兼容模式。`)
         )
       );
     }, budgetMs);
@@ -250,13 +251,13 @@ function getGifskiWorker(): Worker | null {
       if (!p) return;
       gifskiPending.delete(e.data.id);
       if (e.data.ok && e.data.bytes) p.resolve(new Uint8Array(e.data.bytes));
-      else p.reject(new Error(e.data.error || 'gifski 编码失败'));
+      else p.reject(new Error(e.data.error || tr('gifski 编码失败')));
     };
 
     w.onerror = () => {
       // 一次性失败：标记不可用，后续走主线程，避免每次都卡住
       gifskiWorkerBroken = true;
-      for (const [, p] of gifskiPending) p.reject(new Error('gifski Worker 启动失败，请刷新页面重试'));
+      for (const [, p] of gifskiPending) p.reject(new Error(tr('gifski Worker 启动失败，请刷新页面重试')));
       gifskiPending.clear();
       gifskiWorker = null;
     };
@@ -668,7 +669,7 @@ async function encodeRendered(
       // gifski 超时不该让整次导出失败：退回纯 JS 编码器，
       // 慢一点但一定能出结果，总比让用户对着错误框重来强。
       if (!(e instanceof GifskiTimeoutError)) throw e;
-      warnings.push('高质量通道响应超时，已自动改用兼容编码器完成本次导出（画质略低）。');
+      warnings.push(tr('高质量通道响应超时，已自动改用兼容编码器完成本次导出（画质略低）。'));
       opts.onProgress?.('编码', 0.05);
 
       // 零拷贝把帧转移给 Worker 后，超时并终止 Worker 会让这些 buffer 变成 detached，
@@ -743,8 +744,8 @@ export async function encodeGif(opts: EncodeOptions): Promise<EncodeResult> {
   const startTime = pickCoverTime(opts.scene, opts.assets, opts.fps);
   if (startTime > 0.001) {
     warnings.push(
-      `首帧原本是空白（入场动画从透明开始），已把循环起点移到 ${startTime.toFixed(2)}s，` +
-        `这样平台取首帧作封面时不会是一片白。`
+      tr('首帧原本是空白（入场动画从透明开始），已把循环起点移到 {0}s，', (startTime.toFixed(2))) +
+        tr(`这样平台取首帧作封面时不会是一片白。`)
     );
   }
 
@@ -788,8 +789,8 @@ export async function encodeToTargetSize(
   const coverTime = pickCoverTime(opts.scene, opts.assets, opts.fps);
   if (coverTime > 0.001) {
     warnings.push(
-      `首帧原本是空白（入场动画从透明开始），已把循环起点移到 ${coverTime.toFixed(2)}s，` +
-        `这样平台取首帧作封面时不会是一片白。`
+      tr('首帧原本是空白（入场动画从透明开始），已把循环起点移到 {0}s，', (coverTime.toFixed(2))) +
+        tr(`这样平台取首帧作封面时不会是一片白。`)
     );
   }
 
@@ -878,7 +879,7 @@ export async function encodeToTargetSize(
   // 先试最高画质
   const best = await attempt(opts.quality, opts.outWidth, opts.outHeight, opts.fps, opts.preset);
   if (best.usedBytes <= targetBytes) {
-    return withWarnings(best, `最高画质已满足 ${kb} KB 上限`, 1);
+    return withWarnings(best, tr('最高画质已满足 {0} KB 上限', (kb)), 1);
   }
 
   // 需要继续试 → 从这里开始保留帧，避免每次都重渲染
@@ -919,11 +920,11 @@ export async function encodeToTargetSize(
     if (bestFit) {
       return withWarnings(
         bestFit,
-        `质量自动适配：已在 ${kb} KB 内取到最优画质（质量 ${lo}）`,
+        tr('质量自动适配：已在 {0} KB 内取到最优画质（质量 {1}）', (kb), (lo)),
         tries
       );
     }
-    return withWarnings(probe, `已切换为小体积编码器并满足 ${kb} KB 上限`, tries);
+    return withWarnings(probe, tr('已切换为小体积编码器并满足 {0} KB 上限', (kb)), tries);
   }
 
   // 不可达：降帧率是唯一还剩的杠杆
@@ -935,7 +936,7 @@ export async function encodeToTargetSize(
     const res = await attempt(50, opts.outWidth, opts.outHeight, fps, opts.preset);
     tries++;
     if (res.usedBytes <= targetBytes) {
-      return withWarnings(res, `已把帧率降到 ${fps} fps 以满足 ${kb} KB 上限`, tries);
+      return withWarnings(res, tr('已把帧率降到 {0} fps 以满足 {1} KB 上限', (fps), (kb)), tries);
     }
     if (res.usedBytes < smallest.usedBytes) smallest = res;
   }
@@ -943,8 +944,8 @@ export async function encodeToTargetSize(
   // 全都压不动：把最小的一次交给用户，并说清是哪里不够
   return withWarnings(
     smallest,
-    `这个尺寸下 ${kb} KB 确实压不进去（最小约 ${(smallest.usedBytes / 1024).toFixed(0)} KB）。` +
-      `建议把输出尺寸改小，或缩短动画时长。`,
+    tr('这个尺寸下 {0} KB 确实压不进去（最小约 {1} KB）。', (kb), ((smallest.usedBytes / 1024).toFixed(0))) +
+      tr(`建议把输出尺寸改小，或缩短动画时长。`),
     tries
   );
 }

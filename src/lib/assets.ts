@@ -1,5 +1,6 @@
 import { assetStore, uid } from '../store/editor';
 import type { Asset } from './types';
+import { tr } from './i18n';
 
 const MAX_DIM = 4096;
 
@@ -34,7 +35,7 @@ export async function loadImageAsset(file: File): Promise<Asset> {
   return asset;
 }
 
-export async function loadAssetFromDataUrl(dataUrl: string, name = '粘贴图片'): Promise<Asset> {
+export async function loadAssetFromDataUrl(dataUrl: string, name = tr('粘贴图片')): Promise<Asset> {
   const res = await fetch(dataUrl);
   const blob = await res.blob();
   const file = new File([blob], `${name}.png`, { type: blob.type });

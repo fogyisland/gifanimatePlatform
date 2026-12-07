@@ -1,5 +1,6 @@
 import type { Layer, Scene } from './types';
 import { PRESETS } from './presets';
+import { tr } from './i18n';
 
 export interface ProjectFile {
   format: 'colortrue-gif';
@@ -37,8 +38,8 @@ export function serializeProject(name: string, presetId: string, scene: Scene): 
 
 export function parseProject(text: string): ProjectFile {
   const data = JSON.parse(text) as ProjectFile;
-  if (data.format !== 'colortrue-gif') throw new Error('不是原色 GIF 工坊的工程文件');
-  if (!data.scene || !Array.isArray(data.scene.layers)) throw new Error('工程文件结构异常');
+  if (data.format !== 'colortrue-gif') throw new Error(tr('不是原色 GIF 工坊的工程文件'));
+  if (!data.scene || !Array.isArray(data.scene.layers)) throw new Error(tr('工程文件结构异常'));
 
   // 兼容旧版本的缺省字段
   const scene: Scene = {

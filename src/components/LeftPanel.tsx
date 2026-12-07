@@ -5,6 +5,7 @@ import type { ImageLayer, Layer } from '../lib/types';
 import { loadImageAsset } from '../lib/assets';
 import { STICKERS, STICKER_GROUPS, stickerThumb } from '../lib/stickers';
 import { makeShapeLayer, makeStickerLayer, makeTextLayer } from '../lib/layerFactory';
+import { tr } from '../lib/i18n';
 
 type AddTab = 'basic' | 'sticker';
 
@@ -24,10 +25,12 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
   const [tab, setTab] = useState<AddTab>('basic');
   const [query, setQuery] = useState('');
 
-  // 搜索只按名称匹配：分组名不是用户会搜的词，按拼音搜又不可靠
+  // 搜索只按名称匹配：分组名不是用户会搜的词，按拼音搜又不可靠。
+  // 英文界面下小物件名是译文，所以中英文都要匹配，否则切到英文就搜不到了。
   const q = query.trim();
+  const matches = (name: string) => !q || name.includes(q) || tr(name).includes(q);
   const visibleGroups = q
-    ? STICKER_GROUPS.filter((g) => STICKERS.some((s) => s.group === g && s.name.includes(q)))
+    ? STICKER_GROUPS.filter((g) => STICKERS.some((s) => s.group === g && matches(s.name)))
     : STICKER_GROUPS;
 
   void assetsVersion;
@@ -100,9 +103,7 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
   return (
     <div className="panel left-panel">
       <section>
-        <div className="panel-title" id="preset-label">
-          平台预设
-        </div>
+        <div className="panel-title" id="preset-label">{tr('平台预设')}</div>
         <select
           className="select"
           aria-labelledby="preset-label"
@@ -114,12 +115,12 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
         >
           {PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.label}
+              {tr(p.label)}
             </option>
           ))}
         </select>
         <div className="hint" style={{ marginTop: 6 }}>
-          {PRESETS.find((p) => p.id === presetId)?.hint}
+          {tr(PRESETS.find((p) => p.id === presetId)?.hint ?? '')}
         </div>
       </section>
 
@@ -135,51 +136,33 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
         }
       >
         <div className="panel-head">
-          <div className="panel-title" style={{ margin: 0 }}>
-            添加内容
-          </div>
+          <div className="panel-title" style={{ margin: 0 }}>{tr('添加内容')}</div>
           <div className="seg">
             <button
               className={`seg-btn ${tab === 'basic' ? 'on' : ''}`}
               onClick={() => setTab('basic')}
-            >
-              基础
-            </button>
+            >{tr('基础')}</button>
             <button
               className={`seg-btn ${tab === 'sticker' ? 'on' : ''}`}
               onClick={() => setTab('sticker')}
-            >
-              小物件
-            </button>
+            >{tr('小物件')}</button>
           </div>
         </div>
 
         {tab === 'basic' ? (
           <div className="add-grid">
             <button className="add-btn" onClick={addText}>
-              <span className="add-icon">T</span>
-              文字
-            </button>
+              <span className="add-icon">T</span>{tr('文字')}</button>
             <button className="add-btn" onClick={addImage}>
-              <span className="add-icon">▣</span>
-              图片
-            </button>
+              <span className="add-icon">▣</span>{tr('图片')}</button>
             <button className="add-btn" onClick={() => addShape('rect')}>
-              <span className="add-icon">▭</span>
-              矩形
-            </button>
+              <span className="add-icon">▭</span>{tr('矩形')}</button>
             <button className="add-btn" onClick={() => addShape('ellipse')}>
-              <span className="add-icon">◯</span>
-              圆形
-            </button>
+              <span className="add-icon">◯</span>{tr('圆形')}</button>
             <button className="add-btn" onClick={() => addShape('triangle')}>
-              <span className="add-icon">△</span>
-              三角
-            </button>
+              <span className="add-icon">△</span>{tr('三角')}</button>
             <button className="add-btn accent" onClick={onImport}>
-              <span className="add-icon">⇪</span>
-              导入素材
-            </button>
+              <span className="add-icon">⇪</span>{tr('导入素材')}</button>
           </div>
         ) : (
           <div className="sticker-panel">
@@ -187,37 +170,33 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
             <input
               className="input sticker-search"
               type="search"
-              placeholder="搜索小物件…"
-              aria-label="搜索小物件"
+              placeholder={tr('搜索小物件…')}
+              aria-label={tr('搜索小物件')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
             {visibleGroups.length === 0 && (
-              <div className="hint" style={{ padding: '10px 2px' }}>
-                没有匹配「{query}」的小物件
-              </div>
+              <div className="hint" style={{ padding: '10px 2px' }}>{tr('没有匹配「')}{query}{tr('」的小物件')}</div>
             )}
             {visibleGroups.map((g) => (
               <div key={g} className="sticker-group">
-                <div className="motion-group-label">{g}</div>
+                <div className="motion-group-label">{tr(g)}</div>
                 <div className="sticker-grid">
-                  {STICKERS.filter((s) => s.group === g && (!q || s.name.includes(q))).map((s) => (
+                  {STICKERS.filter((s) => s.group === g && matches(s.name)).map((s) => (
                     <button
                       key={s.id}
                       className="sticker-btn"
-                      title={`添加「${s.name}」`}
+                      title={tr('添加「{0}」', tr(s.name))}
                       onClick={() => addSticker(s.id)}
                     >
                       <img src={thumbs[s.id]} alt="" />
-                      <span>{s.name}</span>
+                      <span>{tr(s.name)}</span>
                     </button>
                   ))}
                 </div>
               </div>
             ))}
-            <div className="hint" style={{ marginTop: 2 }}>
-              小物件是矢量图形，放大到任何输出尺寸都清晰，不占内存。
-            </div>
+            <div className="hint" style={{ marginTop: 2 }}>{tr('小物件是矢量图形，放大到任何输出尺寸都清晰，不占内存。')}</div>
           </div>
         )}
       </section>
@@ -225,8 +204,7 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
       <div className="divider" />
 
       <section style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div className="panel-title">
-          图层 <span className="hint">{scene.layers.length}</span>
+        <div className="panel-title">{tr('图层')} <span className="hint">{scene.layers.length}</span>
         </div>
         <div className="layer-list">
           {reverse.map((l) => (
@@ -236,14 +214,14 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
               onClick={() => selectLayer(l.id)}
             >
               <span className="layer-icon">{layerIcon(l)}</span>
-              <span className="layer-name">{l.name}</span>
+              <span className="layer-name">{tr(l.name)}</span>
               {l.keyframes.length > 0 && <span className="layer-kf">{l.keyframes.length}</span>}
               <button
                 className="btn ghost icon"
                 // 视觉上仍是 20px，但用负 margin 把可点区域撑到 28px，不挤占图层名
                 style={{ width: 20, height: 20, opacity: 0.6, margin: '-4px -4px -4px 0' }}
-                title={l.visible ? '隐藏图层' : '显示图层'}
-                aria-label={`${l.visible ? '隐藏' : '显示'}图层 ${l.name}`}
+                title={l.visible ? tr('隐藏图层') : tr('显示图层')}
+                aria-label={tr('{0}图层 {1}', l.visible ? tr('隐藏') : tr('显示'), tr(l.name))}
                 aria-pressed={l.visible}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -255,26 +233,20 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
             </div>
           ))}
           {scene.layers.length === 0 && (
-            <div className="hint" style={{ padding: '8px 4px' }}>
-              还没有图层
-            </div>
+            <div className="hint" style={{ padding: '8px 4px' }}>{tr('还没有图层')}</div>
           )}
         </div>
 
         {selectedId && (
           <div className="row" style={{ marginTop: 8, gap: 4 }}>
-            <button className="btn sm grow" onClick={() => moveLayer(selectedId, 1)} title="上移">
+            <button className="btn sm grow" onClick={() => moveLayer(selectedId, 1)} title={tr('上移')}>
               ↑
             </button>
-            <button className="btn sm grow" onClick={() => moveLayer(selectedId, -1)} title="下移">
+            <button className="btn sm grow" onClick={() => moveLayer(selectedId, -1)} title={tr('下移')}>
               ↓
             </button>
-            <button className="btn sm grow" onClick={() => duplicateLayer(selectedId)}>
-              复制
-            </button>
-            <button className="btn sm grow" onClick={() => removeLayer(selectedId)}>
-              删除
-            </button>
+            <button className="btn sm grow" onClick={() => duplicateLayer(selectedId)}>{tr('复制')}</button>
+            <button className="btn sm grow" onClick={() => removeLayer(selectedId)}>{tr('删除')}</button>
           </div>
         )}
       </section>
@@ -283,7 +255,7 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
         <>
           <div className="divider" />
           <section>
-            <div className="panel-title">素材库</div>
+            <div className="panel-title">{tr('素材库')}</div>
             <div className="asset-grid">
               {assets.map((a) => (
                 <button
@@ -315,9 +287,7 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
       )}
 
       <div className="divider" />
-      <button className="btn ghost sm" onClick={reset} style={{ color: 'var(--text-faint)' }}>
-        清空画布
-      </button>
+      <button className="btn ghost sm" onClick={reset} style={{ color: 'var(--text-faint)' }}>{tr('清空画布')}</button>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { EasingName, Keyframe, Layer, Scene } from '../lib/types';
 import { uid } from '../store/editor';
+import { tr } from './i18n';
 
 export interface Template {
   id: string;
@@ -39,12 +40,14 @@ function text(
   const base = { x: 0, y: opts.y ?? 0, scale: 1, rotation: 0, opacity: 1 };
   return {
     id: uid('layer'),
-    name,
+    // 模板数据是模块级的，不能在定义处翻译；build() 每次调用都重新求值，
+    // 所以在这里包一层 tr()，切换语言后套用的模板就是当前语言的文案
+    name: tr(name),
     type: 'text',
     visible: true,
     keyframes: mergeKeyframes(opts.kfs, base),
     base,
-    text: content,
+    text: tr(content),
     fontFamily: opts.family ?? SANS,
     fontSize: opts.fontSize,
     fontWeight: opts.weight ?? 700,
@@ -72,7 +75,7 @@ function shape(
   const base = { x: 0, y, scale: 1, rotation: 0, opacity: 1 };
   return {
     id: uid('layer'),
-    name,
+    name: tr(name),
     type: 'shape',
     visible: true,
     keyframes: mergeKeyframes(kfs, base),
