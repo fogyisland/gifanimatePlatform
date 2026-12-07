@@ -45,6 +45,10 @@ export default function Timeline() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      // 焦点在按钮/链接上时，空格是「激活这个控件」，不能拿去播放/暂停。
+      // 不排除的话，键盘用户 Tab 到任何按钮按空格都只会让动画开始播，
+      // 按钮永远点不中（WCAG 2.1.1）。
+      if (target.closest('button, a[href], [role="button"], [role="radio"], summary')) return;
       // 时间轴自身是 slider，方向键由它的 onKeyDown 处理，这里不重复响应
       if (target.getAttribute('role') === 'slider') return;
       if (e.code === 'Space') {

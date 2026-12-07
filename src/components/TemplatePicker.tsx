@@ -1,6 +1,7 @@
 import { TEMPLATES } from '../lib/templates';
 import { useEditor } from '../store/editor';
 import { getPreset } from '../lib/presets';
+import type { Scene } from '../lib/types';
 import { tr } from '../lib/i18n';
 
 export default function TemplatePicker({ onClose }: { onClose: () => void }) {
@@ -12,20 +13,23 @@ export default function TemplatePicker({ onClose }: { onClose: () => void }) {
     if (!t) return;
     const st = useEditor.getState();
 
-    // 先把画布切到模板适配的预设，再用新尺寸重建图层
-    if (st.presetId !== t.presetId) st.setPreset(t.presetId);
-
-    const s = useEditor.getState().scene;
-    st.setScene({
-      layers: [],
+    // 模板自带预设尺寸，图层按模板预设的画布来建
+    const p = getPreset(t.presetId);
+    const scene: Scene = {
+      ...st.scene,
+      width: p.width,
+      height: p.height,
+      fps: p.fps,
       background: t.background,
       duration: t.category === '表情' ? 2 : 3,
-    });
+      layers: t.build(p.width, p.height),
+    };
 
-    const layers = t.build(s.width, s.height);
-    for (const l of layers) st.addLayer(l);
+    // 整件事只推一条历史：之前是 setPreset + setScene + 每个图层 addLayer，
+    // 「三点信息卡」14 个图层要按 16 次撤销才能回到套用前
+    st.replaceScene(scene, t.presetId);
     // 跳到动画中段，让用户立刻看到成品而不是入场前的空画面
-    st.setTime(useEditor.getState().scene.duration * 0.7);
+    st.setTime(scene.duration * 0.7);
     onClose();
   };
 

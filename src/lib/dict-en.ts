@@ -521,6 +521,12 @@ export const EN: Record<string, string> = {
   '重新编码': 'Re-encode',
   '下载 GIF': 'Download GIF',
   '准备': 'Preparing',
+  // 编码进度阶段名：encoder.ts 里是当作 token 用的（不能翻译，否则 ExportPanel
+  // 的 phase === '编码' 判断会失效），只在显示处包 tr()，所以词条要补在这里
+  '选封面': 'Picking cover frame',
+  '渲染帧': 'Rendering frames',
+  '编码': 'Encoding',
+  '质检': 'Quality check',
   '导出预览': 'Export preview',
   '色差统计': 'Color error',
   '画面全透明，无可比像素。请添加内容后重试。':

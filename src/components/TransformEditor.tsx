@@ -7,7 +7,6 @@ import { tr } from '../lib/i18n';
 export default function TransformEditor({ layer }: { layer: Layer }) {
   const time = useEditor((s) => s.time);
   const setBase = useEditor((s) => s.setBase);
-  const commit = useEditor((s) => s.commit);
   const addKeyframe = useEditor((s) => s.addKeyframe);
   const removeKeyframe = useEditor((s) => s.removeKeyframe);
   const updateKeyframe = useEditor((s) => s.updateKeyframe);
@@ -16,6 +15,8 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
   const current = resolveTransform(layer, time);
 
   const numChange = (key: 'x' | 'y' | 'scale' | 'rotation' | 'opacity', v: number) => {
+    // 一次拖动/一次输入只留一条历史（begin 由 RightPanel 根节点的捕获事件触发）
+    useEditor.getState().touch();
     if (hasKf) {
       // 有关键帧时改动写入最近关键帧
       const nearest = layer.keyframes.reduce((a, k) =>
@@ -44,7 +45,6 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             aria-label={tr('X 坐标')}
             value={Math.round(current.x)}
             onChange={(e) => numChange('x', Number(e.target.value))}
-            onFocus={commit}
           />
         </div>
         <div className="field grow">
@@ -55,7 +55,6 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             aria-label={tr('Y 坐标')}
             value={Math.round(current.y)}
             onChange={(e) => numChange('y', Number(e.target.value))}
-            onFocus={commit}
           />
         </div>
       </div>
@@ -72,7 +71,6 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             step={0.01}
             value={current.scale}
             onChange={(e) => numChange('scale', Number(e.target.value))}
-            onPointerDown={commit}
           />
         </div>
         <div className="field grow">
@@ -85,7 +83,6 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             max={180}
             value={current.rotation}
             onChange={(e) => numChange('rotation', Number(e.target.value))}
-            onPointerDown={commit}
           />
         </div>
       </div>
@@ -102,7 +99,6 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
             step={0.01}
             value={current.opacity}
             onChange={(e) => numChange('opacity', Number(e.target.value))}
-            onPointerDown={commit}
           />
         </div>
       </div>
@@ -117,7 +113,9 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
           <button
             className="btn sm"
             onClick={() => {
-              commit();
+              // 离散动作用 commit：键盘激活按钮不会触发 pointerdown/focusin，
+              // touch() 的标记可能还是上一次留下的 true，历史会被静默丢掉
+              useEditor.getState().commit();
               useEditor.getState().updateLayer(layer.id, { keyframes: [] });
             }}
           >{tr('清除')}</button>
@@ -141,7 +139,10 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
                 style={{ flex: 1, padding: '2px 4px', fontSize: 11 }}
                 aria-label={tr('缓动曲线')}
                 value={k.easing}
-                onChange={(e) => updateKeyframe(layer.id, i, { easing: e.target.value as never })}
+                onChange={(e) => {
+                  useEditor.getState().touch();
+                  updateKeyframe(layer.id, i, { easing: e.target.value as never });
+                }}
               >
                 <option value="linear">{tr('线性')}</option>
                 <option value="easeIn">{tr('渐入')}</option>

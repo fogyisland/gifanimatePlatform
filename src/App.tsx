@@ -77,13 +77,10 @@ export default function App() {
       if (!f) return;
       try {
         const proj = parseProject(await f.text());
-        const st = useEditor.getState();
-        st.setPreset(proj.presetId);
-        useEditor.setState({
-          scene: proj.scene,
-          presetId: proj.presetId,
-          selectedLayerId: null,
-        });
+        // 用 loadScene：载入另一个工程必须清空撤销栈。
+        // 之前是先 setPreset 再 setState，撤销栈留着上一个工程的快照，
+        // 载入后按 Ctrl+Z 会突然跳回上一个工程的内容。
+        useEditor.getState().loadScene(proj.scene, proj.presetId);
         notify(tr('工程已载入'));
       } catch (e) {
         notify(e instanceof Error ? e.message : tr('无法读取工程文件'));
@@ -95,12 +92,7 @@ export default function App() {
   const restoreLocal = () => {
     const proj = loadLocal();
     if (!proj) return;
-    useEditor.setState({
-      scene: proj.scene,
-      presetId: proj.presetId,
-      selectedLayerId: null,
-      time: 0,
-    });
+    useEditor.getState().loadScene(proj.scene, proj.presetId);
     notify(tr('已恢复上次保存的工程'));
   };
 

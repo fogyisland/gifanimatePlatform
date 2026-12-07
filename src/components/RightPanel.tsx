@@ -49,7 +49,11 @@ export default function RightPanel() {
             className="input"
             // 图层名是用户数据，存的是原始值；这里显示译文，改动时写回用户输入的内容
             value={tr(layer.name)}
-            onChange={(e) => useEditor.getState().updateLayer(layer.id, { name: e.target.value })}
+            onChange={(e) => {
+              // 打字是连续交互：整段输入只留一条历史
+              useEditor.getState().touch();
+              useEditor.getState().updateLayer(layer.id, { name: e.target.value });
+            }}
           />
         )}
       </Field>
@@ -86,7 +90,10 @@ const SOURCE_HINT = {
 } as const;
 
 function SequenceProps({ layer }: { layer: Extract<Layer, { type: 'sequence' }> }) {
-  const update = (patch: Partial<typeof layer>) => useEditor.getState().updateLayer(layer.id, patch);
+  const update = (patch: Partial<typeof layer>) => {
+    useEditor.getState().touch();
+    useEditor.getState().updateLayer(layer.id, patch);
+  };
   const commit = useEditor((s) => s.commit);
   const maxOffset = Math.max(0, layer.totalMs - 120);
   // 边缘平滑只有合成到不透明背景上才看得出效果，透明导出会被重新二值化
@@ -187,7 +194,10 @@ function SequenceProps({ layer }: { layer: Extract<Layer, { type: 'sequence' }> 
 }
 
 function StickerProps({ layer }: { layer: Extract<Layer, { type: 'sticker' }> }) {
-  const update = (patch: Partial<typeof layer>) => useEditor.getState().updateLayer(layer.id, patch);
+  const update = (patch: Partial<typeof layer>) => {
+    useEditor.getState().touch();
+    useEditor.getState().updateLayer(layer.id, patch);
+  };
   const sceneW = useEditor((s) => s.scene.width);
 
   // 换款式：保留当前尺寸与动画，只替换图形
@@ -269,8 +279,15 @@ for (const s of STICKERS) swapThumbs[s.id] = stickerThumb(s.id, 96);
 
 function SceneProps() {
   const scene = useEditor((s) => s.scene);
-  const setScene = useEditor((s) => s.setScene);
+  const setSceneSilent = useEditor((s) => s.setSceneSilent);
   const bg = scene.background;
+
+  // 连续控件（数字框、滑块、取色器）不能每 tick 推一条历史，
+  // 改成「本次交互的第一次改动前提交一次」，其余静默写入
+  const setScene = (patch: Partial<typeof scene>) => {
+    useEditor.getState().touch();
+    setSceneSilent(patch);
+  };
 
   const setBg = (patch: Partial<typeof bg>) => {
     setScene({ background: { ...bg, ...patch } });
@@ -396,7 +413,10 @@ function SceneProps() {
 }
 
 function TextProps({ layer }: { layer: TextLayer }) {
-  const update = (patch: Partial<TextLayer>) => useEditor.getState().updateLayer(layer.id, patch);
+  const update = (patch: Partial<TextLayer>) => {
+    useEditor.getState().touch();
+    useEditor.getState().updateLayer(layer.id, patch);
+  };
 
   return (
     <>
@@ -588,7 +608,10 @@ function TextProps({ layer }: { layer: TextLayer }) {
 }
 
 function ImageProps({ layer }: { layer: ImageLayer }) {
-  const update = (patch: Partial<ImageLayer>) => useEditor.getState().updateLayer(layer.id, patch);
+  const update = (patch: Partial<ImageLayer>) => {
+    useEditor.getState().touch();
+    useEditor.getState().updateLayer(layer.id, patch);
+  };
   const asset = useEditor.getState();
 
   return (
@@ -619,7 +642,10 @@ function ImageProps({ layer }: { layer: ImageLayer }) {
 }
 
 function ShapeProps({ layer }: { layer: ShapeLayer }) {
-  const update = (patch: Partial<ShapeLayer>) => useEditor.getState().updateLayer(layer.id, patch);
+  const update = (patch: Partial<ShapeLayer>) => {
+    useEditor.getState().touch();
+    useEditor.getState().updateLayer(layer.id, patch);
+  };
   return (
     <>
       <div className="row">

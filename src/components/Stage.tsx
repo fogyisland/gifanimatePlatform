@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useEditor, assetStore } from '../store/editor';
 import { drawScene } from '../lib/renderer';
 import { resolveTransform } from '../lib/anim';
-import type { Layer } from '../lib/types';
+import { hitTest } from '../lib/hitTest';
 import { DEFAULT_STICKER_ID, makeStickerLayer, makeTextLayer } from '../lib/layerFactory';
 import { fixed } from '../lib/format';
 import { tr } from '../lib/i18n';
@@ -21,7 +21,7 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
   const selectedId = useEditor((s) => s.selectedLayerId);
   const setTime = useEditor((s) => s.setTime);
   const selectLayer = useEditor((s) => s.selectLayer);
-  const setBase = useEditor((s) => s.setBase);
+  const nudgeLayer = useEditor((s) => s.nudgeLayer);
   const assetsVersion = useEditor((s) => s.assetsVersion);
   const presetId = useEditor((s) => s.presetId);
   const setZoom = useEditor((s) => s.setZoom);
@@ -110,61 +110,28 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
     };
   };
 
-  const hitTest = (px: number, py: number): Layer | null => {
-    for (let i = scene.layers.length - 1; i >= 0; i--) {
-      const l = scene.layers[i];
-      if (!l.visible) continue;
-      const tr = resolveTransform(l, time);
-      if (tr.opacity < 0.02) continue;
-
-      // 以中心点 + 平移计算局部坐标（忽略旋转缩放的精确命中，够用）
-      const lx = (px - scene.width / 2 - tr.x) / tr.scale;
-      const ly = (py - scene.height / 2 - tr.y) / tr.scale;
-
-      let w = 0;
-      let h = 0;
-      if (l.type === 'image') {
-        const asset = assetStore.get(l.assetId);
-        w = l.width;
-        h = asset ? (asset.height / asset.width) * w : w;
-      } else if (l.type === 'shape') {
-        w = l.width;
-        h = l.height;
-      } else if (l.type === 'sequence') {
-        w = l.width;
-        h = (l.srcHeight / l.srcWidth) * w;
-      } else if (l.type === 'sticker') {
-        w = l.size;
-        h = l.size;
-      } else {
-        w = Math.max(80, l.text.length * l.fontSize * 0.6);
-        h = l.fontSize * l.lineHeight * l.text.split('\n').length + 20;
-      }
-      if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2) return l;
-    }
-    return null;
-  };
-
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const { x, y } = sceneToClient(e.clientX, e.clientY);
-    const hit = hitTest(x, y);
+    const hit = hitTest(scene, time, x, y, assetStore);
     if (!hit) {
       selectLayer(null);
       return;
     }
     selectLayer(hit.id);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    // 按下时就把「改动前」的状态推入历史。
-    // 放到松手时提交的话，setBase 已经把位置改掉了，历史栈顶等于现状，
-    // 用户按第一次撤销会没反应。
-    useEditor.getState().commit();
+    // 标记「一次新交互开始」：真正推历史是在第一次移动时（touch），
+    // 这样点一下没拖动就不会在撤销栈里留空记录
+    useEditor.getState().beginInteraction();
+    // 起点必须取**当前渲染出来的位置**而不是 hit.base：
+    // 有关键帧时 resolveTransform 完全忽略 base，按 base 起算会跳一下
+    const start = resolveTransform(hit, time);
     dragRef.current = {
       id: hit.id,
       startX: e.clientX,
       startY: e.clientY,
-      bx: hit.base.x,
-      by: hit.base.y,
+      bx: start.x,
+      by: start.y,
     };
   };
 
@@ -183,7 +150,10 @@ export default function Stage({ onDropFiles, onOpenTemplates, onOpenImport }: Pr
       if (Math.abs(nx) < 12) nx = 0;
       if (Math.abs(ny) < 12) ny = 0;
     }
-    setBase(d.id, { x: Math.round(nx), y: Math.round(ny) });
+    // 走 nudgeLayer 而不是 setBase：有关键帧时要写最近的关键帧，
+    // 否则图层纹丝不动（渲染只认关键帧）
+    useEditor.getState().touch();
+    nudgeLayer(d.id, { x: Math.round(nx), y: Math.round(ny) });
   };
 
   const endDrag = () => {

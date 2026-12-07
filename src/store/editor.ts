@@ -13,6 +13,49 @@ export const assetStore = new Map<string, Asset>();
 
 const defaultTransform: TransformState = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 };
 
+/**
+ * 「本次连续交互是否已经提交过历史」的标记。
+ *
+ * 用模块级变量而不是组件 state：拖滑块、打字、拖图层这些交互横跨多个组件，
+ * 标记必须全树共享，挂在某个组件的 ref 上会各自为政。
+ *
+ * 用捕获阶段的全局监听来重置，而不是给每个控件挂事件：按下或焦点进入任何
+ * 控件都算「一次新交互开始」，这样不会有组件漏掉。
+ * 注意不能监听 keydown —— 那样每敲一个字都会重置，打字又会退化成一条一字。
+ */
+let interactionCommitted = false;
+/** 最近一次按下的元素：用来识别「按下后浏览器把焦点交给同一个元素」 */
+let lastPressTarget: EventTarget | null = null;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      lastPressTarget = e.target;
+      interactionCommitted = false;
+    },
+    true
+  );
+  window.addEventListener(
+    'focusin',
+    (e) => {
+      // 滑块在 mousedown 时会**先改值、再交焦点**：值改完已经 touch() 过一次，
+      // 紧接着的 focusin 如果又重置标记，拖动就会多推一条历史（实测：拖一次帧率
+      // 滑块要按两次撤销才回到拖动前）。所以焦点落在刚按下的那个元素上时，
+      // 仍算同一次交互，不重置。
+      const t = lastPressTarget as Node | null;
+      if (t && (t === e.target || t.contains?.(e.target as Node))) return;
+      interactionCommitted = false;
+    },
+    true
+  );
+  const clearPress = () => {
+    lastPressTarget = null;
+  };
+  window.addEventListener('pointerup', clearPress, true);
+  window.addEventListener('pointercancel', clearPress, true);
+}
+
 function makeScene(presetId = 'xhs-3x4'): Scene {
   const p = getPreset(presetId);
   return {
@@ -41,6 +84,8 @@ export interface EditorState {
 
   setPreset: (id: string) => void;
   setScene: (patch: Partial<Scene>) => void;
+  /** 连续控件（滑块、取色器）用：只改场景，不推历史。历史由调用方在改动前提交。 */
+  setSceneSilent: (patch: Partial<Scene>) => void;
   setTime: (t: number) => void;
   togglePlay: () => void;
   setPlaying: (v: boolean) => void;
@@ -48,12 +93,30 @@ export interface EditorState {
 
   addLayer: (layer: Layer, scenePatch?: Partial<Scene>) => void;
   updateLayer: (id: string, patch: Partial<Layer>) => void;
+  /**
+   * 整体替换场景（套模板）：只推一条历史。
+   * 之前套一次「三点信息卡」要推 2+N 条（换预设 + 清空 + 14 个图层），
+   * 用户觉得不合适得按 16 次撤销才能回到原场景。
+   */
+  replaceScene: (scene: Scene, presetId?: string) => void;
+  /**
+   * 载入另一个工程（打开 / 恢复）：替换场景并**清空撤销栈**。
+   * 不清的话，载入后按撤销会跳回上一个工程的内容，完全莫名其妙。
+   */
+  loadScene: (scene: Scene, presetId: string) => void;
   removeLayer: (id: string) => void;
   duplicateLayer: (id: string) => void;
   moveLayer: (id: string, dir: -1 | 1) => void;
   selectLayer: (id: string | null) => void;
 
   setBase: (id: string, patch: Partial<TransformState>) => void;
+  /**
+   * 微调图层变换：没有关键帧时写 base，有则写最近的关键帧。
+   *
+   * 渲染只认 `resolveTransform` 的结果，而它在有关键帧时**完全忽略 base**，
+   * 所以拖动必须走这里——直接调 setBase 的话，加了动画的图层就再也拖不动了。
+   */
+  nudgeLayer: (id: string, patch: Partial<TransformState>) => void;
   addKeyframe: (id: string, t?: number) => void;
   removeKeyframe: (id: string, index: number) => void;
   updateKeyframe: (id: string, index: number, patch: Partial<Layer['keyframes'][number]>) => void;
@@ -63,7 +126,21 @@ export interface EditorState {
 
   undo: () => void;
   redo: () => void;
+  /**
+   * 推一条历史。用于**离散动作**（按钮点击、切换开关、套用预设）。
+   * 必须在改动**之前**调用。
+   */
   commit: () => void;
+  /** 手动重置「本次交互已提交」标记。全局监听已自动处理，一般用不到 */
+  beginInteraction: () => void;
+  /**
+   * 用于**连续交互**（拖滑块、拖取色器、打字、拖图层）：本次交互的第一次改动
+   * 推一条历史，之后同一次交互内的调用不再推。
+   *
+   * 不能拿它替代 commit()：键盘激活按钮（Enter/空格）不会触发 pointerdown /
+   * focusin，标记可能还是上一次留下的 true，历史就被静默丢掉了。
+   */
+  touch: () => void;
   reset: () => void;
 }
 
@@ -223,6 +300,10 @@ export const useEditor = create<EditorState>((set, get) => {
       }));
     },
 
+    setSceneSilent: (patch) => {
+      set((st) => ({ scene: { ...st.scene, ...patch } }));
+    },
+
     setTime: (time) => set({ time }),
     togglePlay: () => set((st) => ({ playing: !st.playing })),
     setPlaying: (playing) => set({ playing }),
@@ -245,6 +326,26 @@ export const useEditor = create<EditorState>((set, get) => {
         },
       }));
     },
+
+    replaceScene: (scene, presetId) =>
+      set((st) => ({
+        scene,
+        presetId: presetId ?? st.presetId,
+        selectedLayerId: null,
+        history: [...st.history, snapshot()].slice(-MAX_HISTORY),
+        future: [],
+      })),
+
+    loadScene: (scene, presetId) =>
+      set({
+        scene,
+        presetId,
+        selectedLayerId: null,
+        time: 0,
+        playing: false,
+        history: [],
+        future: [],
+      }),
 
     removeLayer: (id) => {
       set((st) => ({
@@ -294,6 +395,35 @@ export const useEditor = create<EditorState>((set, get) => {
       }));
     },
 
+    nudgeLayer: (id, patch) => {
+      const time = get().time;
+      set((st) => ({
+        scene: {
+          ...st.scene,
+          layers: st.scene.layers.map((l) => {
+            if (l.id !== id) return l;
+            if (!l.keyframes.length) {
+              return { ...l, base: { ...l.base, ...patch } } as Layer;
+            }
+            // 写入离当前时间最近的关键帧，和 TransformEditor 的行为保持一致
+            let idx = 0;
+            let best = Infinity;
+            l.keyframes.forEach((k, i) => {
+              const d = Math.abs(k.t - time);
+              if (d < best) {
+                best = d;
+                idx = i;
+              }
+            });
+            return {
+              ...l,
+              keyframes: l.keyframes.map((k, i) => (i === idx ? { ...k, ...patch } : k)),
+            } as Layer;
+          }),
+        },
+      }));
+    },
+
     addKeyframe: (id, t) => {
       const time = t ?? get().time;
       set((st) => ({
@@ -301,9 +431,12 @@ export const useEditor = create<EditorState>((set, get) => {
           ...st.scene,
           layers: st.scene.layers.map((l) => {
             if (l.id !== id) return l;
+            // 第一个关键帧必须取图层当前的位置（base），不能用 defaultTransform：
+            // 否则用户摆好的位置会在点「启用动画」的瞬间被重置回画布中心，
+            // 而右栏文案写的是「记录当前状态」。
             const resolved: Keyframe[] = l.keyframes.length
               ? l.keyframes
-              : [{ ...defaultTransform, t: time, easing: 'easeInOut' as const }];
+              : [{ ...l.base, t: time, easing: 'easeInOut' as const }];
             const nearest = resolved.reduce((acc, k) =>
               Math.abs(k.t - time) < Math.abs(acc.t - time) ? k : acc
             );
@@ -386,6 +519,19 @@ export const useEditor = create<EditorState>((set, get) => {
      */
     commit: () =>
       set((st) => ({ history: [...st.history, snapshot()].slice(-MAX_HISTORY), future: [] })),
+
+    beginInteraction: () => {
+      interactionCommitted = false;
+    },
+
+    touch: () => {
+      // 一次连续交互（拖滑块、打字、拖图层）只留一条历史。
+      // 否则拖一下滑块就灌进去几十条，60 条上限两下就用光，
+      // 想撤销之前的操作已经按不回去了。
+      if (interactionCommitted) return;
+      interactionCommitted = true;
+      set((st) => ({ history: [...st.history, snapshot()].slice(-MAX_HISTORY), future: [] }));
+    },
 
     reset: () =>
       set((st) => ({

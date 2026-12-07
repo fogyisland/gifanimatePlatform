@@ -7,7 +7,7 @@
   --line-soft: #e5ebf3;
   --text: #0f1b2d;
   --text-dim: #46536b;
-  --text-faint: #7d8aa0;
+  --text-faint: #5a677e;
   --accent: #1c4ed8;
   --accent-2: #3b76e8;
   --accent-soft: rgba(28, 78, 216, 0.07);
@@ -166,14 +166,16 @@ textarea {
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
-  outline: none;
   transition: border-color 0.14s, box-shadow 0.14s;
   min-width: 0;
 }
-.input:focus,
-.select:focus {
+/* 焦点环必须是实打实的 outline：原来的 3px rgba(28,78,216,0.07) 合成到白底上
+   只有 1.2:1，肉眼不可见，实际只剩 1px 边框变色，达不到 WCAG 2.4.11 的面积要求 */
+.input:focus-visible,
+.select:focus-visible {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .input[type='number'] {
   font-variant-numeric: tabular-nums;

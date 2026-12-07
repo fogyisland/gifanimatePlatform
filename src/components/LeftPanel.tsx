@@ -211,7 +211,18 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
             <div
               key={l.id}
               className={`layer-item ${selectedId === l.id ? 'selected' : ''}`}
+              // 选中图层是主路径，不能只有鼠标能用。里面还嵌着显隐按钮，
+              // 不能整体换成 <button>（按钮里套按钮是无效 HTML），所以补 role + 键盘
+              role="button"
+              tabIndex={0}
+              aria-pressed={selectedId === l.id}
               onClick={() => selectLayer(l.id)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                e.stopPropagation();
+                selectLayer(l.id);
+              }}
             >
               <span className="layer-icon">{layerIcon(l)}</span>
               <span className="layer-name">{tr(l.name)}</span>
@@ -225,6 +236,8 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
                 aria-pressed={l.visible}
                 onClick={(e) => {
                   e.stopPropagation();
+                  // 离散动作：先推历史再改（键盘激活按钮时 touch() 会丢历史）
+                  useEditor.getState().commit();
                   useEditor.getState().updateLayer(l.id, { visible: !l.visible });
                 }}
               >
