@@ -23,6 +23,13 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
   const commit = useEditor((s) => s.commit);
 
   const [tab, setTab] = useState<AddTab>('basic');
+  const [query, setQuery] = useState('');
+
+  // 搜索只按名称匹配：分组名不是用户会搜的词，按拼音搜又不可靠
+  const q = query.trim();
+  const visibleGroups = q
+    ? STICKER_GROUPS.filter((g) => STICKERS.some((s) => s.group === g && s.name.includes(q)))
+    : STICKER_GROUPS;
 
   void assetsVersion;
 
@@ -119,7 +126,15 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
 
       <div className="divider" />
 
-      <section>
+      <section
+        // 小物件标签页需要占满剩余高度并自行滚动，所以这个 section 必须参与弹性布局。
+        // 用 flex: 2 与下方图层列表（flex: 1）按 2:1 分配，37 件小物件需要更多可视面积。
+        style={
+          tab === 'sticker'
+            ? { flex: 2, minHeight: 0, display: 'flex', flexDirection: 'column' }
+            : undefined
+        }
+      >
         <div className="panel-head">
           <div className="panel-title" style={{ margin: 0 }}>
             添加内容
@@ -169,11 +184,25 @@ export default function LeftPanel({ onImport }: { onImport: () => void }) {
           </div>
         ) : (
           <div className="sticker-panel">
-            {STICKER_GROUPS.map((g) => (
+            {/* 37 件之后靠翻找太慢，加个按名称过滤的搜索框 */}
+            <input
+              className="input sticker-search"
+              type="search"
+              placeholder="搜索小物件…"
+              aria-label="搜索小物件"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {visibleGroups.length === 0 && (
+              <div className="hint" style={{ padding: '10px 2px' }}>
+                没有匹配「{query}」的小物件
+              </div>
+            )}
+            {visibleGroups.map((g) => (
               <div key={g} className="sticker-group">
                 <div className="motion-group-label">{g}</div>
                 <div className="sticker-grid">
-                  {STICKERS.filter((s) => s.group === g).map((s) => (
+                  {STICKERS.filter((s) => s.group === g && (!q || s.name.includes(q))).map((s) => (
                     <button
                       key={s.id}
                       className="sticker-btn"

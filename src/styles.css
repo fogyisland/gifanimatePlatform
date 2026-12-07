@@ -1745,9 +1745,23 @@ input[type='range']::-moz-range-thumb {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 296px;
+  /* 37 件之后固定 296px 只能显示一半，改成占满面板剩余高度并自行滚动 */
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 2px;
+}
+
+/* 搜索框吸顶：滚动时始终可见，否则滚下去就忘了自己在筛选 */
+.sticker-search {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
+  background: var(--bg-2);
+}
+.sticker-search::placeholder {
+  color: var(--text-faint);
 }
 
 .sticker-group {
