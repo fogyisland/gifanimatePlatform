@@ -244,6 +244,11 @@ if (await animBtn.count()) {
 const kf = await page.locator('.kf-dot').first().boundingBox().catch(() => null);
 say(`  关键帧圆点热区：${kf ? `${kf.width}×${kf.height}` : '(未生成)'} ${kf && kf.width >= 24 && kf.height >= 24 ? '✅' : '❌'}`);
 
+// 时间轴上的关键帧标记同样要够大（它是时间轴里最常点的目标）
+await wait(300);
+const tlm = await page.locator('.tl-row .kf-mark').first().boundingBox().catch(() => null);
+say(`  时间轴关键帧热区：${tlm ? `${tlm.width}×${tlm.height}` : '(未生成)'} ${tlm && tlm.width >= 24 && tlm.height >= 24 ? '✅' : '❌'}`);
+
 await page.emulateMedia({ reducedMotion: 'reduce' });
 await wait(200);
 const trans = await page.evaluate(() => {
@@ -468,6 +473,120 @@ if (await anim.count()) {
 // 导出链路仍可用：粒子层参与渲染
 const exportOk = await page.evaluate(() => !!document.querySelector('canvas'));
 say(`  画布渲染：${exportOk ? '正常 ✅' : '异常 ❌'}`);
+
+/* ============ 12. 时间轴：刻度可读、多轨、拖动关键帧 ============ */
+say('');
+say('===== 12. 时间轴 =====');
+// 清掉轨道折叠状态，按默认展开测
+await page.evaluate(() => localStorage.removeItem('colortrue.timelineRows'));
+
+const tl0 = await page.evaluate(() => {
+  const t = document.querySelector('.timeline');
+  const rail = document.querySelector('.track-rail')?.getBoundingClientRect();
+  const rowsEl = document.querySelector('.track-rows');
+  const lane0 = document.querySelector('.tl-row-lane')?.getBoundingClientRect();
+  // 关键帧用 left:% 定位，百分比是相对轨道列（lane）的，所以要拿 lane 宽度和进度条的「同尺」比
+  const railInner = rail ? { l: Math.round(rail.left), w: Math.round(rail.width) } : null;
+  return {
+    h: Math.round(t?.getBoundingClientRect().height ?? 0),
+    rail: railInner,
+    lane: lane0 ? { l: Math.round(lane0.left), w: Math.round(lane0.width) } : null,
+    rows: document.querySelectorAll('.tl-row').length,
+    scroll: rowsEl ? { sh: rowsEl.scrollHeight, ch: rowsEl.clientHeight } : null,
+    canvasH: Math.round(document.querySelector('canvas')?.getBoundingClientRect().height ?? 0),
+  };
+});
+say(`  图层轨道：${tl0.rows} 行，时间轴 ${tl0.h}px ${tl0.rows > 0 && tl0.h > 88 ? '✅ 默认展开' : '❌'}`);
+// 关键帧 x 与刻度同尺：把播放头放到某个关键帧上，标记中心必须和播放头重合
+const firstMark = page.locator('.tl-row .kf-mark').first();
+const kb0 = await firstMark.boundingBox();
+const trackBox = await page.locator('[aria-label="时间轴"]').boundingBox();
+await page.mouse.click(kb0.x + kb0.width / 2, kb0.y + kb0.height / 2);
+await wait(300);
+const align = await page.evaluate(() => {
+  const mark = document.querySelector('.tl-row .kf-mark').getBoundingClientRect();
+  const head = document.querySelector('.playhead').getBoundingClientRect();
+  const tick0 = document.querySelectorAll('.tick')[0].getBoundingClientRect();
+  return {
+    dHead: Math.round(mark.left + mark.width / 2 - head.left),
+    tickX: Math.round(tick0.left),
+  };
+});
+say(
+  `  关键帧与刻度同尺：标记中心与播放头差 ${align.dHead}px ${Math.abs(align.dHead) <= 1.5 ? '✅' : '❌'}（0 刻度 x=${align.tickX}）`
+);
+void trackBox;say(`  行数多时内部滚动不挤画布：${tl0.scroll ? `${tl0.scroll.ch}/${tl0.scroll.sh}px` : '(无)'}，画布 ${tl0.canvasH}px ${tl0.h <= 190 ? '✅' : '❌'}`);
+
+// 刻度必须落在整帧上、标签不重合
+const ticks = await page.evaluate(() => {
+  const spans = Array.from(document.querySelectorAll('.tick span')).map((e) => {
+    const r = e.getBoundingClientRect();
+    return { text: e.textContent, l: Math.round(r.left), r: Math.round(r.right) };
+  });
+  let overlap = 0;
+  for (let i = 1; i < spans.length; i++) if (spans[i].l < spans[i - 1].r - 1) overlap++;
+  return { texts: spans.map((s) => s.text), overlap };
+});
+const stepOk = (() => {
+  const n = ticks.texts.map(Number);
+  if (n.length < 3) return false;
+  const d = n[1] - n[0];
+  return d > 0 && n.every((v, i) => i === 0 || Math.abs(v - n[i - 1] - d) < 0.011);
+})();
+say(`  刻度：${ticks.texts.join(' / ')} 等距 ${stepOk ? '✅' : '❌'}，标签重合 ${ticks.overlap} 处 ${ticks.overlap === 0 ? '✅' : '❌'}`);
+
+// 拖动关键帧改时间，且一次拖动只留一条撤销
+const mark0 = page.locator('.tl-row .kf-mark').first();
+const mb = await mark0.boundingBox();
+const tipBefore = await mark0.getAttribute('title');
+await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
+await page.mouse.down();
+await page.mouse.move(mb.x + mb.width / 2 + 120, mb.y + mb.height / 2, { steps: 10 });
+await page.mouse.up();
+await wait(300);
+const tipAfter = await page.locator('.tl-row .kf-mark').first().getAttribute('title');
+say(`  拖动关键帧：${tipBefore?.split(' · ')[0]} → ${tipAfter?.split(' · ')[0]} ${tipBefore !== tipAfter ? '✅' : '❌'}`);
+await page.keyboard.press('Control+z');
+await wait(300);
+const tipUndo = await page.locator('.tl-row .kf-mark').first().getAttribute('title');
+say(`  撤销一次即回原时间：${tipUndo?.split(' · ')[0]} ${tipUndo === tipBefore ? '✅ 一次拖一条历史' : '❌'}`);
+
+// 双击删除
+const nBefore = await page.locator('.tl-row .kf-mark').count();
+await page.locator('.tl-row .kf-mark').first().dblclick();
+await wait(300);
+const nAfter = await page.locator('.tl-row .kf-mark').count();
+say(`  双击删除关键帧：${nBefore} → ${nAfter} ${nAfter === nBefore - 1 ? '✅' : '❌'}`);
+
+// 行内空白单击 = 在当前位置插关键帧
+const laneRow = page.locator('.tl-row').first().locator('.tl-row-lane');
+const kb = await laneRow.boundingBox();
+const nB2 = await page.locator('.tl-row .kf-mark').count();
+await page.mouse.click(kb.x + kb.width * 0.6, kb.y + kb.height / 2);
+await wait(350);
+const nA2 = await page.locator('.tl-row .kf-mark').count();
+say(`  点轨道空白插帧：${nB2} → ${nA2} ${nA2 === nB2 + 1 ? '✅' : '❌'}`);
+
+// 收起 / 展开
+await page.locator('.tl-rows-toggle').click();
+await wait(280);
+const hClosed = await page.evaluate(() => Math.round(document.querySelector('.timeline').getBoundingClientRect().height));
+const saved = await page.evaluate(() => localStorage.getItem('colortrue.timelineRows'));
+await page.locator('.tl-rows-toggle').click();
+await wait(280);
+const hOpen = await page.evaluate(() => Math.round(document.querySelector('.timeline').getBoundingClientRect().height));
+say(`  收起 ${hClosed}px / 展开 ${hOpen}px，状态存档 ${saved} ${hClosed === 88 && hOpen > 88 && saved === '0' ? '✅' : '❌'}`);
+
+// 播放头按帧吸附：点两次同样的位置读数一致
+const readAt = async (p) => {
+  const rect = await page.locator('[aria-label="时间轴"]').boundingBox();
+  await page.mouse.click(rect.x + rect.width * p, rect.y + 20);
+  await wait(200);
+  return page.evaluate(() => document.querySelector('.time-readout .tc-frame')?.textContent);
+};
+const r1 = await readAt(0.37);
+const r2 = await readAt(0.37);
+say(`  播放头吸附整帧：${r1} / ${r2} ${r1 && r1 === r2 ? '✅ 不抖半帧' : '❌'}`);
 
 say('');
 say('错误: ' + (errs.length ? errs.join(' | ') : '无'));

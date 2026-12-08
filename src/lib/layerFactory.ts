@@ -59,7 +59,7 @@ export function makeStickerLayer(sceneWidth: number, stickerId: string): Sticker
   if (!def) return null;
   return {
     id: uid('layer'),
-    name: def.name,
+    name: tr(def.name),
     type: 'sticker',
     visible: true,
     keyframes: [],

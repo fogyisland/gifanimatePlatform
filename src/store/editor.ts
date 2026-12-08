@@ -120,6 +120,8 @@ export interface EditorState {
   addKeyframe: (id: string, t?: number) => void;
   removeKeyframe: (id: string, index: number) => void;
   updateKeyframe: (id: string, index: number, patch: Partial<Layer['keyframes'][number]>) => void;
+  /** 拖动关键帧改时间：按原下标定位，返回改动后的新下标 */
+  moveKeyframe: (id: string, index: number, t: number) => number;
 
   registerAsset: (asset: Asset) => void;
   bumpAssets: () => void;
@@ -488,6 +490,27 @@ export const useEditor = create<EditorState>((set, get) => {
           }),
         },
       }));
+    },
+
+    moveKeyframe: (id, index, t) => {
+      const clamped = Math.max(0, Math.min(get().scene.duration, t));
+      let next = index;
+      set((st) => ({
+        scene: {
+          ...st.scene,
+          layers: st.scene.layers.map((l) => {
+            if (l.id !== id || !l.keyframes[index]) return l;
+            const moved = { ...l.keyframes[index], t: clamped };
+            const keyframes = l.keyframes
+              .map((k, i) => (i === index ? moved : k))
+              .sort((a, b) => a.t - b.t);
+            // 返回新下标：拖动时越过邻居后下标会变，调用方得接着用新的
+            next = keyframes.indexOf(moved);
+            return { ...l, keyframes } as Layer;
+          }),
+        },
+      }));
+      return next;
     },
 
     registerAsset: (asset) => {

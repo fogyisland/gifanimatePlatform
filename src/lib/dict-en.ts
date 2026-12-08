@@ -811,6 +811,13 @@ export const EN: Record<string, string> = {
   '大小': 'Size',
   '速度': 'Speed',
   '主辅色交替': 'Alternate two colors',
+  '{0} 个关键帧': '{0} keyframes',
+  '收起图层轨道': 'Hide layer tracks',
+  '展开图层轨道': 'Show layer tracks',
+  '第 {0} / {1} 帧': 'Frame {0} / {1}',
+  '{0} 秒 · 拖动可改时间，双击删除': '{0}s · drag to retime, double-click to delete',
+  '还没有图层：从左栏「添加内容」开始': 'No layers yet — start from “Add content” on the left',
+  '选中{0}': 'Select {0}',
   '粒子是实时计算的：拖动时间轴任意位置都一致，时长改长会自动多循环几遍，不会重复生成位图。':
     'Particles are computed live: scrubbing is deterministic, longer durations simply loop more times, and no bitmaps are generated.',
   '」的款式': '”',

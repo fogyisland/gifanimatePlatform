@@ -1115,31 +1115,72 @@ body.resizing-cols {
 /* ==================== 时间轴 ==================== */
 
 .timeline {
+  /* 图层名称浮板宽度：轨道在它右边开始，刻度 / 进度条 / 关键帧共用后面的宽度 */
+  --name-w: 78px;
   flex: none;
-  height: 88px;
+  /* 基础高度 88px；展开图层轨道时按 --row-area 长高，最多 132px，
+     再多的图层在轨道区内部滚动，不把画布挤没 */
+  height: calc(88px + var(--row-area, 0px));
   background: var(--bg-2);
   border-top: 1px solid var(--line-soft);
   padding: 8px 12px 10px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 0;
 }
 
 .timeline-controls {
   display: flex;
   align-items: center;
   gap: 7px;
+  flex: none;
 }
 
 .time-readout {
   font-size: 12px;
   min-width: 92px;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+/* 读数左对齐到轨道起点：播放键 + 回到开头之后正好是 --name-w */
+.timeline .time-readout {
+  margin-left: calc(var(--name-w) - 76px);
+}.time-readout .tc {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.time-readout .tc-dim {
+  color: var(--text-faint);
+}
+.time-readout .tc-frame {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  color: var(--text-dim);
+  background: var(--bg-4);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.tl-rows-toggle {
+  margin-left: auto;
+}
+.kf-count {
+  margin-left: 0;
 }
 
 .timeline-body {
   flex: 1;
   display: flex;
-  align-items: center;
+  align-items: stretch;
+  min-height: 0;
 }
 
 .track {
@@ -1147,59 +1188,189 @@ body.resizing-cols {
   width: 100%;
   height: 100%;
   cursor: pointer;
-  padding-top: 14px;
+  padding-top: 16px;
   box-sizing: border-box;
 }
 
 .track-ticks {
   position: absolute;
   inset: 0 0 auto 0;
-  height: 14px;
+  height: 16px;
 }
 
 .tick {
   position: absolute;
-  font-size: 9px;
+  top: 0;
+  bottom: 0;
+  font-size: 9.5px;
   color: var(--text-faint);
-  transform: translateX(-50%);
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
-
-.track-rail {
+.tick span {
+  display: block;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+/* 刻度线：从标签底下伸到轨道下方，关键帧落在哪一格里一眼能看出来 */
+.tick i {
   position: absolute;
+  top: 13px;
+  bottom: -1000px;
   left: 0;
-  right: 0;
-  top: 24px;
+  width: 1px;
+  background: var(--line-soft);
+  opacity: 0.6;
+}
+.track-rail {
+  position: relative;
   height: 22px;
+  margin: 4px 0 0;
   background: var(--bg-3);
   border-radius: 5px;
-  overflow: hidden;
   border: 1px solid var(--line-soft);
+  /* 不再 overflow:hidden：关键帧标记和轨道区要能露出圆角外一点 */
+  overflow: visible;
+  /* 左边让出 --name-w 给图层名浮板，和下方各行的轨道起点对齐 */
+  margin-left: var(--name-w, 0px);
 }
 
 .track-fill {
   height: 100%;
   background: linear-gradient(90deg, rgba(28, 78, 216, 0.34), rgba(59, 118, 232, 0.16));
   border-radius: 5px 0 0 5px;
+  box-shadow: inset -1px 0 0 rgba(28, 78, 216, 0.5);
+}
+
+/* ---------- 图层轨道 ---------- */
+
+.track-rows {
+  margin-top: 4px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-top: 2px;
+}
+
+.tl-empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--text-faint);
+  border: 1px dashed var(--line-soft);
+  border-radius: 5px;
+}
+
+/* 每行 = 固定宽的名称列 + 轨道列。名称列宽固定，轨道列的左右边界
+   就和上方进度条完全一致，关键帧的 x 位置和刻度对得上 */
+.tl-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+}
+/* 名称列是盖在轨道上的一块「浮板」：这样轨道列始终是满宽，
+   关键帧 x 与刻度完全同尺；名称底色用背板挡住轨道线，看起来仍是两列 */
+.tl-row-pick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 78px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 2px;
+  background: var(--bg-2);
+  border: none;
+  cursor: default;
+  text-align: left;
+  overflow: hidden;
+  z-index: 2;
+}
+.tl-row:hover .tl-row-pick {
+  background: var(--bg-2);
+}
+.tl-row-pick::after {
+  /* 右侧渐隐，名称和轨道之间不画硬线 */
+  content: '';
+  position: absolute;
+  right: -8px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  background: linear-gradient(90deg, var(--bg-2), transparent);
+}
+.tl-row-icon {
+  flex: none;
+  width: 13px;
+  text-align: center;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+.tl-row.on .tl-row-icon {
+  color: var(--accent);
+}
+.tl-row-name {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-row.on .tl-row-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tl-row-lane {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  border-bottom: 1px dashed var(--line-soft);
+  cursor: copy;
+}
+.tl-row:hover .tl-row-lane {
+  background: rgba(28, 78, 216, 0.05);
+}
+.tl-row.on .tl-row-lane {
+  background: rgba(28, 78, 216, 0.06);
+}
+
+/* 该层「有动画」的时间段：从首帧到末帧铺一条淡带，空档一眼看见 */
+.tl-row-span {
+  position: absolute;
+  top: 50%;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 3px;
+  background: rgba(28, 78, 216, 0.1);
+  pointer-events: none;
+}
+.tl-row.on .tl-row-span {
+  background: rgba(28, 78, 216, 0.16);
 }
 
 .kf-mark {
   position: absolute;
-  /* 菱形中心要对齐轨道中线：top + height/2 = 27 + 4（原 8px 菱形的中心） */
-  top: 19px;
-  /* 视觉上仍是 8px 的菱形，但点击热区扩到 24px：
-     关键帧标记是时间轴上最常点的目标，8px 在触屏上基本点不中 */
+  /* 视觉上是 8px 菱形，点击热区扩到 24px：关键帧是时间轴上最常点的目标 */
+  top: 50%;
   width: 24px;
   height: 24px;
   margin-left: -12px;
+  margin-top: -12px;
   background: transparent;
   border: none;
   padding: 0;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: grab;
+}
+.kf-mark:active {
+  cursor: grabbing;
 }
 .kf-mark::before {
   content: '';
@@ -1229,7 +1400,7 @@ body.resizing-cols {
 
 .playhead {
   position: absolute;
-  top: 14px;
+  top: 12px;
   bottom: 4px;
   width: 1.5px;
   background: var(--accent);
@@ -1239,11 +1410,11 @@ body.resizing-cols {
 
 .playhead-grip {
   position: absolute;
-  top: -3px;
+  top: -5px;
   left: 50%;
-  width: 9px;
-  height: 9px;
-  margin-left: -4.5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
   background: var(--accent);
   border-radius: 50%;
   box-shadow: var(--shadow-sm);
