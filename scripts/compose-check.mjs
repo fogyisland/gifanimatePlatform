@@ -132,9 +132,24 @@ await page.locator('.layer-item').first().click();
 await page.waitForTimeout(250);
 
 const sizeBefore = await page.locator('.right-panel .field label .val').first().textContent();
+// 「动画预设」可能被用户收起来了（状态记在 localStorage），展开后再点
+const motionToggle = page.locator('.psection-toggle', { hasText: '动画预设' });
+if ((await motionToggle.getAttribute('aria-expanded')) === 'false') {
+  await motionToggle.click();
+  await page.waitForTimeout(250);
+}
 await page.locator('.motion-btn').filter({ hasText: '呼吸' }).first().click();
 await page.waitForTimeout(400);
-await page.locator('.sticker-swap-btn').nth(3).click();
+// 「换个款式」默认收起，先展开才能换。
+// 按名称点「对话气泡」而不是序号：款式列表按分组展示，序号会随分组变化
+const swapToggle = page.locator('.psection-toggle', { hasText: '换个款式' });
+if ((await swapToggle.getAttribute('aria-expanded')) === 'false') {
+  await swapToggle.click();
+  await page.waitForTimeout(300);
+}
+await page.locator('.sticker-groups .seg-btn', { hasText: '装饰' }).click();
+await page.waitForTimeout(300);
+await page.locator('.sticker-swap-btn[title="对话气泡"]').click();
 await page.waitForTimeout(400);
 const sizeAfter = await page.locator('.right-panel .field label .val').first().textContent();
 const nameAfter = await page.locator('.right-panel input.input').first().inputValue();

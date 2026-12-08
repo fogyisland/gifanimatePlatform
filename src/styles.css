@@ -785,6 +785,75 @@ body.resizing-cols {
   font-size: 11.5px;
 }
 
+/* ---------- 可折叠分组 ---------- */
+.psection {
+  padding: 2px 0 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.psection:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.psection-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  /* 整行都能点：只点三角形太考验准头 */
+  margin: 0;
+  min-height: 24px;
+}
+.psection-toggle {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 2px 2px 0;
+  margin-left: -2px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+  text-align: left;
+  min-width: 0;
+}
+.psection-toggle:hover .psection-title {
+  color: var(--text);
+}
+.psection-caret {
+  width: 12px;
+  flex: none;
+  font-size: 10px;
+  color: var(--text-faint);
+  line-height: 1;
+}
+.psection-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.12s;
+}
+.psection-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.psection-hint {
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  flex: none;
+}
+.psection-body {
+  padding-top: 8px;
+}
+/* 收起时标题自己就是一条细分隔，视觉上更像「折叠面板」而不是断掉的表单 */
+.psection.closed .psection-head {
+  padding-bottom: 2px;
+}
+.psection.closed + .psection {
+  padding-top: 6px;
+}
+
 .panel-title {
   font-size: 11px;
   font-weight: 600;
@@ -2189,9 +2258,81 @@ body.resizing-cols {
 
 .sticker-swap {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  /* 自适应列宽：右栏拖窄时自动从 6 列降到 5 列，单格不小于 40px，
+     不会把 39 个款式压成一片看不清的小方块 */
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
   gap: 3px;
   margin-top: 4px;
+}
+
+/* 款式分组：五个两字标签铺满一行。
+   `.seg` 默认是 inline-flex + flex:none，会被文字撑开只剩左边一截，
+   这里改成占满整行、每格平分，点起来才像一排 tab 而不是散落的按钮 */
+.sticker-groups {
+  display: flex;
+  width: 100%;
+  margin-top: 2px;
+}
+.sticker-groups .seg-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 2px 2px;
+  font-size: 10.5px;
+  min-height: 26px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 尺寸 + 主色 + 辅色一行。颜色用 30×22 的色块 + 两字标签，
+   比两个 32px 高的原生色板各占半行省下一行的高度 */
+.sticker-top {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.sticker-top > .field.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.swatch-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  cursor: pointer;
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+.swatch-chip {
+  width: 32px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+.swatch-field:hover .swatch-name {
+  color: var(--text-dim);
+}
+.swatch-field:focus-within .swatch-chip {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* 原生色板看不见但占满整块，点色块或文字都能打开取色器 */
+.swatch-field input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  cursor: pointer;
+}
+.swatch-name {
+  line-height: 1;
+  transition: color 0.12s;
 }
 
 .sticker-swap-btn {
@@ -2241,13 +2382,32 @@ body.resizing-cols {
   grid-template-columns: repeat(4, 1fr);
   gap: 5px;
 }
+/* 每组只有一两个按钮时不留三大片空白：按实际数量给列，
+   让按钮铺满一行。data-count 由 MotionPresets 写。 */
+.motion-grid[data-count='1'] {
+  grid-template-columns: 1fr;
+}
+.motion-grid[data-count='1'] .motion-btn {
+  flex-direction: row;
+  gap: 6px;
+  min-height: 32px;
+}
+.motion-grid[data-count='2'] {
+  grid-template-columns: repeat(2, 1fr);
+}
+.motion-grid[data-count='3'] {
+  grid-template-columns: repeat(3, 1fr);
+}
 
 .motion-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 2px;
-  padding: 8px 4px;
+  /* 纵向不要太高：10 个预设分 4 组，每组 54px 加起来就是 400px，
+     整块比「变换与动画」还占地方。压到 44px，一屏就能放下 */
+  padding: 5px 3px;
   border-radius: 6px;
   background: var(--bg-3);
   border: 1px solid var(--line-soft);

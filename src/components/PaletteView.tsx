@@ -67,8 +67,7 @@ export default function PaletteView() {
 
   return (
     <div className="palette-view">
-      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-        <span className="panel-title" style={{ margin: 0 }}>{tr('当前帧色彩')}</span>
+      <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 6 }}>
         <span className={`tag ${over256 ? 'warn' : 'good'}`}>
           {uniqueCount} {tr('色')}{over256 ? tr(' → 需量化') : tr(' → 无损')}
         </span>

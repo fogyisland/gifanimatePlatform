@@ -1,6 +1,7 @@
 import type { Asset, Layer, Scene, SequenceLayer } from './types';
 import { resolveTransform, typewriterCount } from './anim';
 import { drawSticker } from './stickers';
+import { drawParticles } from './particles';
 import { enhanceFrame, needsEnhance } from './enhance';
 import { tr } from './i18n';
 
@@ -208,6 +209,8 @@ function drawLayer(
     ctx.lineJoin = 'round';
     drawSticker(ctx, layer.stickerId, layer.color, layer.color2);
     ctx.restore();
+  } else if (layer.type === 'particles') {
+    drawParticles(ctx, layer, scene, time);
   } else if (layer.type === 'shape') {
     ctx.fillStyle = layer.fill;
     const w = layer.width;

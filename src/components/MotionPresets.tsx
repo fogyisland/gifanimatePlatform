@@ -168,14 +168,10 @@ export default function MotionPresets({ layer }: { layer: Layer }) {
 
   return (
     <>
-      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-        <span className="panel-title" style={{ margin: 0 }}>{tr('动画预设')}</span>
-        <span className="hint">{tr('点击即套用')}</span>
-      </div>
       {groups.map((g) => (
-        <div key={g} style={{ marginBottom: 6 }}>
+        <div key={g} style={{ marginBottom: 4 }}>
           <div className="motion-group-label">{tr(g)}</div>
-          <div className="motion-grid">
+          <div className="motion-grid" data-count={MOTIONS.filter((m) => m.group === g).length}>
             {MOTIONS.filter((m) => m.group === g).map((m) => (
               <button key={m.id} className="motion-btn" title={tr('套用「{0}」', tr(m.label))} onClick={() => apply(m)}>
                 <span className="motion-icon">{m.icon}</span>

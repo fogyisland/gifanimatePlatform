@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 内置小物件库（贴纸）。
  *
  * 全部用 canvas 矢量绘制，坐标系固定为 100×100（中心在原点），
@@ -14,8 +14,20 @@ export interface StickerDef {
   group: StickerGroup;
   color: string;
   color2: string;
+  /**
+   * 这件款式的颜色是「品牌色」而不是「图形本色」。
+   *
+   * 默认主色 #1c4ed8 是站点品牌蓝，14 件款式的默认色都是它——这些款式
+   * 换了主色之后应该跟着变（右栏预览也要跟着变），否则预览和画布对不上。
+   * 而云朵的淡蓝、爱心的玫红、叶子的绿是图形本色，用户换主色时不该被改。
+   * 省略时按「本色」处理：预览里显示款式自己的默认配色。
+   */
+  tint?: boolean;
   draw: (ctx: CanvasRenderingContext2D, c: string, c2: string) => void;
 }
+
+/** 站点品牌蓝：用它做默认色的款式，视为可被用户主色替换 */
+const BRAND = '#1c4ed8';
 
 const TAU = Math.PI * 2;
 
@@ -78,7 +90,8 @@ export const STICKERS: StickerDef[] = [
     id: 'sparkle',
     name: '星芒',
     group: '强调',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.fillStyle = c;
@@ -139,7 +152,8 @@ export const STICKERS: StickerDef[] = [
     id: 'bubble',
     name: '对话气泡',
     group: '装饰',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#ffffff',
     draw: (ctx, c, c2) => {
       ctx.fillStyle = c;
@@ -160,7 +174,8 @@ export const STICKERS: StickerDef[] = [
     id: 'arrow',
     name: '指示箭头',
     group: '标记',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.strokeStyle = c;
@@ -233,7 +248,8 @@ export const STICKERS: StickerDef[] = [
     id: 'ring',
     name: '同心圆环',
     group: '装饰',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.strokeStyle = c;
@@ -252,7 +268,8 @@ export const STICKERS: StickerDef[] = [
     id: 'dots',
     name: '三点',
     group: '氛围',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.fillStyle = c2;
@@ -267,7 +284,8 @@ export const STICKERS: StickerDef[] = [
     id: 'wave',
     name: '波浪线',
     group: '装饰',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.strokeStyle = c;
@@ -286,7 +304,8 @@ export const STICKERS: StickerDef[] = [
     id: 'burst',
     name: '放射线',
     group: '氛围',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.strokeStyle = c;
@@ -308,7 +327,8 @@ export const STICKERS: StickerDef[] = [
     id: 'confetti',
     name: '礼花',
     group: '氛围',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#f2b01e',
     draw: (ctx, c, c2) => {
       const bits: [number, number, number, number, string][] = [
@@ -339,7 +359,8 @@ export const STICKERS: StickerDef[] = [
     id: 'tag',
     name: '标签',
     group: '标记',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#ffffff',
     draw: (ctx, c, c2) => {
       ctx.fillStyle = c;
@@ -364,7 +385,8 @@ export const STICKERS: StickerDef[] = [
     id: 'clock',
     name: '时钟',
     group: '标记',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.strokeStyle = c;
@@ -387,7 +409,8 @@ export const STICKERS: StickerDef[] = [
     id: 'plus',
     name: '加号徽章',
     group: '标记',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#ffffff',
     draw: (ctx, c, c2) => {
       ctx.fillStyle = c;
@@ -450,7 +473,8 @@ export const STICKERS: StickerDef[] = [
     id: 'corner',
     name: '取景角框',
     group: '装饰',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.lineCap = 'round';
@@ -899,7 +923,8 @@ export const STICKERS: StickerDef[] = [
     id: 'frame-circle',
     name: '圆形相框',
     group: '装饰',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.strokeStyle = c;
@@ -954,7 +979,8 @@ export const STICKERS: StickerDef[] = [
     id: 'music',
     name: '音符',
     group: '标记',
-    color: '#1c4ed8',
+    color: BRAND,
+    tint: true,
     color2: '#8fb4f0',
     draw: (ctx, c, c2) => {
       ctx.strokeStyle = c;
@@ -1077,8 +1103,8 @@ export function drawSticker(
   getSticker(id).draw(ctx, color, color2);
 }
 
-/** 生成选择面板用的缩略图 dataURL */
-export function stickerThumb(id: string, size = 56): string {
+/** 生成选择面板用的缩略图 dataURL。传了颜色就按这个双色画，否则用款式自带的默认色 */
+export function stickerThumb(id: string, size = 56, color?: string, color2?: string): string {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -1086,7 +1112,7 @@ export function stickerThumb(id: string, size = 56): string {
   const def = getSticker(id);
   ctx.translate(size / 2, size / 2);
   ctx.scale(size / 100, size / 100);
-  def.draw(ctx, def.color, def.color2);
+  def.draw(ctx, color ?? def.color, color2 ?? def.color2);
   return c.toDataURL('image/png');
 }
 

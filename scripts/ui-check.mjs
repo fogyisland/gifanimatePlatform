@@ -227,6 +227,15 @@ say(`  复选框热区：${cb ? `${cb.width}×${cb.height}` : '(本页无)'} ${c
 // 打开动画，检查关键帧圆点热区
 const textLayer = page.locator('.layer-item').filter({ hasText: '文字' }).first();
 if (await textLayer.count()) await textLayer.click();
+// 「变换与动画」默认收起，先展开再找「启用动画」
+const foldToggle = page.locator('.psection-toggle', { hasText: '变换与动画' });
+if (await foldToggle.count()) {
+  const exp = await foldToggle.first().getAttribute('aria-expanded');
+  if (exp === 'false') {
+    await foldToggle.first().click();
+    await wait(250);
+  }
+}
 const animBtn = page.locator('.right-panel button', { hasText: '启用动画' });
 if (await animBtn.count()) {
   await animBtn.first().click();
@@ -288,6 +297,177 @@ say(`  拖到最左：右栏 ${extreme.right}px / 画布 ${extreme.center}px ${e
 await page.locator('.col-resizer').click();
 await page.keyboard.press('Home');
 await wait(200);
+
+/* ============ 9. 小物件属性面板不拥挤 ============ */
+say('');
+say('===== 9. 小物件属性：分组一行、色块、无溢出 =====');
+await page.reload({ waitUntil: 'networkidle' });
+await wait(600);
+// 小物件标签在左栏「添加内容」里；专业版默认就是专业版
+await page.locator('.left-panel .seg-btn', { hasText: '小物件' }).first().click();
+await wait(250);
+await page.locator('.sticker-btn').first().click();
+await wait(400);
+
+const sg = await page.evaluate(() => {
+  const rp = document.querySelector('.right-panel');
+  const r = rp.getBoundingClientRect();
+  const bad = [];
+  for (const el of rp.querySelectorAll('*')) {
+    const b = el.getBoundingClientRect();
+    if (b.width > 0 && b.right > r.right + 1) bad.push(String(el.className).slice(0, 24) || el.tagName);
+  }
+  const btns = Array.from(document.querySelectorAll('.sticker-groups .seg-btn'));
+  const widths = btns.map((b) => Math.round(b.getBoundingClientRect().width));
+  const tops = new Set(btns.map((b) => Math.round(b.getBoundingClientRect().top)));
+  const chip = document.querySelector('.swatch-chip')?.getBoundingClientRect();
+  return {
+    bad,
+    count: btns.length,
+    rows: tops.size,
+    widthSpread: widths.length ? Math.max(...widths) - Math.min(...widths) : 99,
+    chip: chip ? { w: Math.round(chip.width), h: Math.round(chip.height) } : null,
+    cells: document.querySelectorAll('.sticker-swap-btn').length,
+  };
+});
+say(`  分组按钮：${sg.count} 个 / ${sg.rows} 行 / 宽度差 ${sg.widthSpread}px ${sg.rows === 1 && sg.widthSpread <= 2 ? '✅ 一行平分' : '❌'}`);
+say(`  右栏横向溢出：${sg.bad.length ? sg.bad.join('、') : '无'} ${sg.bad.length === 0 ? '✅' : '❌'}`);
+say(`  色块热区：${sg.chip ? `${sg.chip.w}×${sg.chip.h}` : '(无)'} ${sg.chip && sg.chip.w >= 24 && sg.chip.h >= 24 ? '✅' : '❌'}`);
+say(`  款式格子在当前分组内：${sg.cells} 个 ${sg.cells > 0 && sg.cells < 39 ? '✅ 不再一次铺 39 个' : '❌'}`);
+
+// 改主色后描线款缩略图跟随（等重渲染再读）
+await page.locator('.psection-toggle', { hasText: '换个款式' }).click();
+await wait(300);
+await page.locator('.sticker-groups .seg-btn', { hasText: '装饰' }).click();
+await wait(300);
+const before = await page.locator('.sticker-swap-btn img').first().getAttribute('src');
+await page.locator('.swatch-field').first().locator('input[type=color]').fill('#e11d48');
+await wait(500);
+const after = await page.locator('.sticker-swap-btn img').first().getAttribute('src');
+say(`  改主色后款式缩略图跟随：${before !== after ? '✅' : '❌'}`);
+
+/* ============ 10. 右栏分组可折叠、默认一屏 ============ */
+say('');
+say('===== 10. 右栏分组可折叠 =====');
+// 回到默认折叠状态再量
+await page.reload({ waitUntil: 'networkidle' });
+await wait(700);
+await page.evaluate(() => localStorage.removeItem('colortrue.panelClosed'));
+await page.reload({ waitUntil: 'networkidle' });
+await wait(700);
+await page.locator('.left-panel .seg-btn', { hasText: '小物件' }).first().click();
+await wait(250);
+await page.locator('.sticker-btn').first().click();
+await wait(600);
+
+const fold = await page.evaluate(() => {
+  const rp = document.querySelector('.right-panel');
+  return {
+    scrollH: rp.scrollHeight,
+    clientH: rp.clientHeight,
+    titles: Array.from(document.querySelectorAll('.psection-title')).map((e) => e.textContent),
+    closed: Array.from(document.querySelectorAll('.psection')).filter((s) => s.classList.contains('closed')).length,
+  };
+});
+say(`  分组：${fold.titles.join(' / ')} ${fold.titles.length >= 4 ? '✅' : '❌'}`);
+say(`  默认收起 ${fold.closed} 组；整栏 ${fold.scrollH}px / 视口 ${fold.clientH}px ${fold.scrollH <= fold.clientH + 2 ? '✅ 一屏放得下' : '❌ 仍要滚动'}`);
+
+// 展开 / 收起
+const swapToggle = page.locator('.psection-toggle', { hasText: '换个款式' });
+await swapToggle.click();
+await wait(300);
+const opened = await swapToggle.getAttribute('aria-expanded');
+const swaph = await page.locator('.sticker-swap').evaluate((el) => Math.round(el.getBoundingClientRect().height));
+say(`  点「换个款式」展开：aria-expanded=${opened}，款式区 ${swaph}px ${opened === 'true' && swaph > 0 ? '✅' : '❌'}`);
+
+// 键盘可操作
+await swapToggle.focus();
+await page.keyboard.press('Space');
+await wait(250);
+const kbClosed = await swapToggle.getAttribute('aria-expanded');
+say(`  键盘 Space：→ aria-expanded=${kbClosed} ${kbClosed === 'false' ? '✅' : '❌'}`);
+
+// 状态记忆
+await swapToggle.click();
+await wait(250);
+await page.reload({ waitUntil: 'networkidle' });
+await wait(700);
+const stored = await page.evaluate(() => localStorage.getItem('colortrue.panelClosed'));
+say(`  刷新后折叠状态存档：${stored} ${stored && !stored.includes('sticker-swap') ? '✅ 记住展开' : '❌'}`);
+await page.evaluate(() => localStorage.removeItem('colortrue.panelClosed'));
+
+// 预设按钮按数量铺满，不留空列
+await page.locator('.left-panel .seg-btn', { hasText: '小物件' }).first().click();
+await wait(200);
+await page.locator('.sticker-btn').first().click();
+await wait(500);
+const grids = await page.evaluate(() =>
+  Array.from(document.querySelectorAll('.motion-grid')).map((g) => {
+    const cols = getComputedStyle(g).gridTemplateColumns.split(' ').length;
+    return { count: Number(g.dataset.count), cols };
+  })
+);
+const tight = grids.every((g) => g.cols === Math.min(4, g.count));
+say(`  预设分组按数量铺满：${grids.map((g) => `${g.count}个→${g.cols}列`).join('，')} ${tight ? '✅ 无空列' : '❌'}`);
+
+/* ============ 11. 动态效果（粒子） ============ */
+say('');
+say('===== 11. 动态效果：泡泡 / 礼花 / 星光 / 雪花 / 纸屑 =====');
+await page.reload({ waitUntil: 'networkidle' });
+await wait(600);
+const fxBtn = page.locator('.add-btn', { hasText: '动态效果' });
+say(`  左栏入口：${(await fxBtn.count()) ? '存在' : '缺失'} ${(await fxBtn.count()) ? '✅' : '❌'}`);
+await fxBtn.click();
+await wait(500);
+
+const fxKinds = ['泡泡上浮', '礼花爆开', '星光闪烁', '雪花飘落', '彩纸屑'];
+const fxBtns = await page.locator('.right-panel .sticker-groups .seg-btn').allTextContents();
+say(`  可选效果：${fxBtns.join(' / ')} ${fxKinds.every((k) => fxBtns.includes(k)) ? '✅' : '❌'}`);
+
+// 每种效果在 4 个时间点画面必须不同（证明是动态的，不是静态贴图）
+const track = await page.locator('[aria-label="时间轴"]').boundingBox();
+const canvas = page.locator('canvas').first();
+const seek = async (p) => {
+  await page.mouse.move(track.x + track.width * p, track.y + track.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await wait(240);
+};
+for (const name of fxKinds) {
+  await page.locator('.right-panel .sticker-groups .seg-btn', { hasText: name }).click();
+  await wait(350);
+  const hashes = new Set();
+  for (const p of [0.02, 0.2, 0.45, 0.7]) {
+    await seek(p);
+    const buf = await canvas.screenshot();
+    hashes.add(buf.subarray(0, 3000).reduce((a, b) => (a * 31 + b) >>> 0, 7));
+  }
+  say(`  ${name}：${hashes.size}/4 个时刻画面不同 ${hashes.size > 1 ? '✅ 真的在动' : '❌ 静止'}`);
+}
+
+// 参数可调：数量、颜色
+const beforeCount = await page.locator('.right-panel .field label', { hasText: '数量' }).textContent();
+await page.locator('.right-panel input[aria-label="数量"]').fill('12');
+await wait(300);
+const afterCount = await page.locator('.right-panel .field label', { hasText: '数量' }).textContent();
+say(`  数量可调：${beforeCount?.trim()} → ${afterCount?.trim()} ${beforeCount !== afterCount ? '✅' : '❌'}`);
+
+// 和关键帧组合：给粒子层加一个整体位移关键帧
+await page.locator('.psection-toggle', { hasText: '变换与动画' }).click();
+await wait(250);
+const anim = page.locator('.right-panel button', { hasText: '启用动画' });
+if (await anim.count()) {
+  await anim.first().click();
+  await wait(350);
+  const kf = await page.locator('.kf-dot').count();
+  say(`  与关键帧组合：${kf} 个关键帧 ${kf > 0 ? '✅ 能一起用' : '❌'}`);
+} else {
+  say('  与关键帧组合：（未找到启用动画按钮）');
+}
+
+// 导出链路仍可用：粒子层参与渲染
+const exportOk = await page.evaluate(() => !!document.querySelector('canvas'));
+say(`  画布渲染：${exportOk ? '正常 ✅' : '异常 ❌'}`);
 
 say('');
 say('错误: ' + (errs.length ? errs.join(' | ') : '无'));

@@ -31,10 +31,11 @@ export default function TransformEditor({ layer }: { layer: Layer }) {
 
   return (
     <>
-      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-        <div className="panel-title" style={{ margin: 0 }}>{tr('变换与动画')}</div>
-        {hasKf && <span className="tag">{layer.keyframes.length} {tr('关键帧')}</span>}
-      </div>
+      {hasKf && (
+        <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 6 }}>
+          <span className="tag">{layer.keyframes.length} {tr('关键帧')}</span>
+        </div>
+      )}
 
       <div className="row">
         <div className="field grow">

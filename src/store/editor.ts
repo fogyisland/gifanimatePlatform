@@ -234,6 +234,17 @@ export const useEditor = create<EditorState>((set, get) => {
             size: Math.round(l.size * s),
           } as Layer;
         }
+        if (l.type === 'particles') {
+          // 发射区域和颗粒大小都跟着画布缩放，密度（数量）保持不变
+          return {
+            ...l,
+            base,
+            keyframes,
+            width: Math.round(l.width * s),
+            height: Math.round(l.height * s),
+            size: Math.max(1, Math.round(l.size * s * 10) / 10),
+          } as Layer;
+        }
         if (l.type === 'shape') {
           return {
             ...l,

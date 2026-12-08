@@ -15,7 +15,7 @@ export interface Keyframe extends TransformState {
   easing: EasingName;
 }
 
-export type LayerType = 'image' | 'text' | 'shape' | 'sticker' | 'sequence';
+export type LayerType = 'image' | 'text' | 'shape' | 'sticker' | 'sequence' | 'particles';
 
 export interface LayerBase {
   id: string;
@@ -104,7 +104,45 @@ export interface SequenceLayer extends LayerBase {
   smoothEdge?: number;
 }
 
-export type Layer = ImageLayer | TextLayer | ShapeLayer | StickerLayer | SequenceLayer;
+/**
+ * 粒子层。
+ *
+ * 很多「动画感」不是靠单个图形变换出来的，而是一群小颗粒各飞各的：
+ * 泡泡一串串往上冒、礼花从一点炸开、星光闪烁、雪花飘落、彩纸屑飞舞。
+ * 这些做成关键帧预设没法表达（一次关键帧只能描述一个整体的缩放/位移），
+ * 所以单独做一种图层：存的是「生成规则」，每次按时间即时算位置。
+ *
+ * 好处是：
+ * - 不占内存（不生成逐帧位图），任意时长、任意帧率都清晰；
+ * - 参数可调（数量、大小、速度、方向、生命），一个图层就是一类效果；
+ * - 和现有图层完全一样：能选中、能调图层顺序、能配合关键帧整体移动，
+ *   也能被导出管线正常渲染。
+ */
+export interface ParticleLayer extends LayerBase {
+  type: 'particles';
+  /** 效果类型：上浮泡泡 / 爆开礼花 / 闪烁星光 / 飘落雪花 / 纸屑 */
+  effect: 'bubble' | 'burst' | 'sparkle' | 'snow' | 'confetti';
+  /** 发射区域宽度（场景单位）：泡泡/雪花在一个区域内随机生成 */
+  width: number;
+  /** 发射区域高度：礼花爆开的扩散半径也由它近似控制 */
+  height: number;
+  /** 数量 */
+  count: number;
+  /** 颗粒基准直径（场景单位） */
+  size: number;
+  /** 速度倍率，1 为默认 */
+  speed: number;
+  /** 主色 */
+  color: string;
+  /** 辅色（多彩效果里作为第二色，双色交替） */
+  color2: string;
+  /** 是否多彩：泡泡/纸屑在两种颜色间随机，礼花默认就是多色 */
+  multicolor: boolean;
+  /** 描边宽度（0 为实心）：泡泡用描边才像泡泡 */
+  stroke: number;
+}
+
+export type Layer = ImageLayer | TextLayer | ShapeLayer | StickerLayer | SequenceLayer | ParticleLayer;
 
 export interface Background {
   type: 'transparent' | 'solid' | 'linear' | 'radial';

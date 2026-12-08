@@ -1,5 +1,6 @@
-import type { ShapeLayer, StickerLayer, TextLayer } from '../lib/types';
+import type { ParticleLayer, ShapeLayer, StickerLayer, TextLayer } from '../lib/types';
 import { getSticker, STICKERS } from '../lib/stickers';
+import { PARTICLE_DEFAULTS } from '../lib/particles';
 import { uid } from '../store/editor';
 import { tr } from './i18n';
 
@@ -72,3 +73,30 @@ export function makeStickerLayer(sceneWidth: number, stickerId: string): Sticker
 
 /** 空画布引导按钮默认加的小物件：星芒，最容易被认出来 */
 export const DEFAULT_STICKER_ID = STICKERS[0].id;
+
+/** 新建粒子层。参数按效果类型取默认值，尺寸随画布宽度缩放 */
+export function makeParticleLayer(
+  sceneWidth: number,
+  effect: ParticleLayer['effect'] = 'bubble'
+): ParticleLayer {
+  const d = PARTICLE_DEFAULTS[effect];
+  const k = sceneWidth / 540;
+  return {
+    id: uid('layer'),
+    name: tr(d.name),
+    type: 'particles',
+    visible: true,
+    keyframes: [],
+    base: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
+    effect,
+    width: Math.round(d.width * k),
+    height: Math.round(d.height * k),
+    count: d.count,
+    size: Math.round(Math.max(4, d.size * k)),
+    speed: d.speed,
+    color: d.color,
+    color2: d.color2,
+    multicolor: d.multicolor,
+    stroke: d.stroke,
+  };
+}

@@ -123,6 +123,11 @@ export function layerLocalBox(layer: Layer, time: number, assets: Map<string, As
       w = layer.size;
       h = layer.size;
       break;
+    case 'particles':
+      // 粒子铺满发射区域：点击框就是可见范围
+      w = layer.width;
+      h = layer.height;
+      break;
     case 'shape':
       w = layer.width;
       h = layer.height;

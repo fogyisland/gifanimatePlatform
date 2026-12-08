@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { useEditor } from '../store/editor';
 import { getPreset } from '../lib/presets';
 import type { ImageLayer, Layer, ShapeLayer, TextLayer } from '../lib/types';
 import TransformEditor from './TransformEditor';
 import PaletteView from './PaletteView';
 import MotionPresets from './MotionPresets';
-import { STICKERS, getSticker, stickerThumb } from '../lib/stickers';
+import Section from './Section';
+import { STICKERS, STICKER_GROUPS, getSticker, stickerThumb, type StickerDef, type StickerGroup } from '../lib/stickers';
+import { PARTICLE_DEFAULTS, PARTICLE_EFFECTS } from '../lib/particles';
 import { px, ratio, tidy } from '../lib/format';
 import Field from './Field';
 import { tr } from '../lib/i18n';
@@ -41,6 +44,8 @@ export default function RightPanel({ simple = false }: { simple?: boolean }) {
         return l.source === 'video' ? tr('视频属性') : l.source === 'frames' ? tr('序列帧属性') : tr('GIF 属性');
       case 'sticker':
         return tr('小物件属性');
+      case 'particles':
+        return tr(PARTICLE_DEFAULTS[l.effect].name);
       default:
         return tr('形状属性');
     }
@@ -48,42 +53,47 @@ export default function RightPanel({ simple = false }: { simple?: boolean }) {
 
   return (
     <div className="panel right-panel">
-      <div className="panel-title">{titleOf(layer)}</div>
-      <Field label={tr('名称')}>
-        {(id) => (
-          <input
-            id={id}
-            className="input"
-            // 图层名是用户数据，存的是原始值；这里显示译文，改动时写回用户输入的内容
-            value={tr(layer.name)}
-            onChange={(e) => {
-              // 打字是连续交互：整段输入只留一条历史
-              useEditor.getState().touch();
-              useEditor.getState().updateLayer(layer.id, { name: e.target.value });
-            }}
-          />
-        )}
-      </Field>
+      <Section id="layer-basic" title={titleOf(layer)}>
+        <Field label={tr('名称')}>
+          {(id) => (
+            <input
+              id={id}
+              className="input"
+              // 图层名是用户数据，存的是原始值；这里显示译文，改动时写回用户输入的内容
+              value={tr(layer.name)}
+              onChange={(e) => {
+                // 打字是连续交互：整段输入只留一条历史
+                useEditor.getState().touch();
+                useEditor.getState().updateLayer(layer.id, { name: e.target.value });
+              }}
+            />
+          )}
+        </Field>
 
-      <div className="divider" />
-      {layer.type === 'text' && <TextProps layer={layer} />}
-      {layer.type === 'image' && <ImageProps layer={layer} />}
-      {layer.type === 'shape' && <ShapeProps layer={layer} />}
-      {layer.type === 'sticker' && <StickerProps layer={layer} />}
-      {layer.type === 'sequence' && <SequenceProps layer={layer} />}
+        <div className="divider" />
+        {layer.type === 'text' && <TextProps layer={layer} />}
+        {layer.type === 'image' && <ImageProps layer={layer} />}
+        {layer.type === 'shape' && <ShapeProps layer={layer} />}
+        {layer.type === 'sticker' && <StickerProps layer={layer} />}
+        {layer.type === 'particles' && <ParticleProps layer={layer} />}
+        {layer.type === 'sequence' && <SequenceProps layer={layer} />}
+      </Section>
 
       {/* 简单版到「内容 / 颜色 / 大小」为止。动画预设、变换数值、关键帧列表、
-          调色板都是「要精确控制」时才需要的，留给专业版 */}
+          调色板都是「要精确控制」时才需要的，留给专业版。
+          专业版的三块都做成可折叠：卷起来后右栏一眼能看完，不必为改一个数值
+          滚过整屏动画预设。调色板默认收起（它只是读数，不需要一直占位） */}
       {!simple && (
         <>
-          <div className="divider" />
-          <MotionPresets layer={layer} />
-
-          <div className="divider" />
-          <TransformEditor layer={layer} />
-
-          <div className="divider" />
-          <PaletteView />
+          <Section id="motion" title={tr('动画预设')} hint={tr('点击即套用')}>
+            <MotionPresets layer={layer} />
+          </Section>
+          <Section id="transform" title={tr('变换与动画')} hint={tr('位置 / 缩放 / 不透明度')} defaultOpen={false}>
+            <TransformEditor layer={layer} />
+          </Section>
+          <Section id="palette" title={tr('当前帧色彩')} defaultOpen={false}>
+            <PaletteView />
+          </Section>
         </>
       )}
 
@@ -239,6 +249,11 @@ function StickerProps({ layer }: { layer: Extract<Layer, { type: 'sticker' }> })
     useEditor.getState().updateLayer(layer.id, patch);
   };
   const sceneW = useEditor((s) => s.scene.width);
+  /** 「换个款式」只显示当前分组，39 件一次铺开会把右栏撑得很长 */
+  const [swapGroup, setSwapGroup] = useState<StickerGroup>(
+    () => getSticker(layer.stickerId).group
+  );
+  const [query, setQuery] = useState('');
 
   // 换款式：保留当前尺寸与动画，只替换图形
   // 名称如果还是旧款式的默认名（用户没手动改过），一起同步成新款式的名字，
@@ -251,71 +266,275 @@ function StickerProps({ layer }: { layer: Extract<Layer, { type: 'sticker' }> })
     update(patch);
   };
 
+  const q = query.trim();
+  const matches = (s: StickerDef) => !q || s.name.includes(q) || tr(s.name).toLowerCase().includes(q.toLowerCase());
+  const shown = STICKERS.filter(matches);
+  const groups = q
+    ? STICKER_GROUPS.filter((g) => shown.some((s) => s.group === g))
+    : [swapGroup];
+  const empty = q && shown.length === 0;
+
   return (
     <>
-      <div className="field">
-        <label>{tr('尺寸')} <span className="val">{px(layer.size)}px</span></label>
-        <input
-          type="range"
-          min={16}
-          max={Math.round(sceneW * 1.5)}
-          value={px(layer.size)}
-          onChange={(e) => update({ size: Math.max(8, Number(e.target.value) || 8) })}
-        />
-      </div>
-      <div className="row" style={{ marginTop: 8 }}>
+      {/* 尺寸 + 双色同一行：三项都是短数值，竖着叠三行只会把下面的款式挤走 */}
+      <div className="sticker-top">
         <div className="field grow">
-          <label>{tr('主色')}</label>
+          <label>{tr('尺寸')} <span className="val">{px(layer.size)}px</span></label>
           <input
-            className="input"
+            type="range"
+            min={16}
+            max={Math.round(sceneW * 1.5)}
+            value={px(layer.size)}
+            onChange={(e) => update({ size: Math.max(8, Number(e.target.value) || 8) })}
+          />
+        </div>
+        <label className="swatch-field" title={tr('主色')}>
+          <span className="swatch-chip" style={{ background: layer.color }} />
+          <span className="swatch-name">{tr('主色')}</span>
+          <input
             type="color"
             aria-label={tr('主色')}
             value={layer.color}
-           
             onChange={(e) => update({ color: e.target.value })}
           />
-        </div>
-        <div className="field grow">
-          <label>{tr('辅色')}</label>
+        </label>
+        <label className="swatch-field" title={tr('辅色')}>
+          <span className="swatch-chip" style={{ background: layer.color2 }} />
+          <span className="swatch-name">{tr('辅色')}</span>
           <input
-            className="input"
             type="color"
             aria-label={tr('辅色')}
             value={layer.color2}
-           
             onChange={(e) => update({ color2: e.target.value })}
           />
+        </label>
+      </div>
+
+      <div className="divider" />
+      {/* 「换个款式」收进可折叠分组：39 个款式展开时有 100 多像素，
+          但多数时候用户只是调尺寸和颜色，不需要一直占着屏幕 */}
+      <Section id="sticker-swap" title={tr('换个款式')} hint={tr('尺寸与动画保持不变')} defaultOpen={false}>
+        {/* 分组 + 搜索：39 件一次性铺开，右栏要滚很久才找得到想要的那一个。
+            五个分组按钮铺满一行，搜索框单独一行（挤在一起会窄到打不出字） */}
+        <div className="seg sticker-groups" role="group" aria-label={tr('款式分组')}>
+          {STICKER_GROUPS.map((g) => (
+            <button
+              key={g}
+              className={`seg-btn ${!q && swapGroup === g ? 'on' : ''}`}
+              aria-pressed={!q && swapGroup === g}
+              onClick={() => {
+                setSwapGroup(g);
+                // 清空搜索：点分组就是在放弃「搜到哪算哪」，两者同时生效会让结果莫名其妙
+                setQuery('');
+              }}
+            >
+              {tr(g)}
+            </button>
+          ))}
         </div>
-      </div>
+        <input
+          className="input"
+          type="search"
+          style={{ marginTop: 6 }}
+          placeholder={tr('搜索全部 {0} 款…', STICKERS.length)}
+          aria-label={tr('搜索款式')}
+          value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
 
-      <div className="sticker-group-label-row" style={{ marginTop: 10 }}>
-        <span className="motion-group-label">{tr('换个款式')}</span>
-        <span className="hint">{tr('尺寸与动画保持不变')}</span>
-      </div>
-      <div className="sticker-swap">
-        {STICKERS.map((s) => (
-          <button
-            key={s.id}
-            className={`sticker-swap-btn ${s.id === layer.stickerId ? 'on' : ''}`}
-            title={tr(s.name)}
-            aria-label={tr('换成{0}', tr(s.name))}
-            aria-pressed={s.id === layer.stickerId}
-            onClick={() => swap(s.id, s.color, s.color2)}
-          >
-            <img src={swapThumbs[s.id]} alt="" />
-          </button>
-        ))}
-      </div>
-
-      <div className="hint" style={{ marginTop: 8 }}>{tr('矢量绘制，可放大到任意尺寸而不失真。配合「动画预设」能做出点缀、强调与气氛。')}</div>
+      {empty ? (
+        <div className="hint" style={{ padding: '8px 2px' }}>{tr('没有匹配「')}{query}{tr('」的款式')}</div>
+      ) : (
+        groups.map((g) => (
+          <div key={g} style={{ marginTop: 8 }}>
+            {q && <div className="motion-group-label">{tr(g)}</div>}
+            <div className="sticker-swap">
+              {shown
+                .filter((s) => s.group === g)
+                .map((s) => (
+                  <button
+                    key={s.id}
+                    className={`sticker-swap-btn ${s.id === layer.stickerId ? 'on' : ''}`}
+                    title={tr(s.name)}
+                    aria-label={tr('换成{0}', tr(s.name))}
+                    aria-pressed={s.id === layer.stickerId}
+                    onClick={() => swap(s.id, s.color, s.color2)}
+                  >
+                    <img src={getSwapThumb(s.id, layer.color, layer.color2)} alt="" loading="lazy" />
+                  </button>
+                ))}
+            </div>
+          </div>
+        ))
+      )}
+      </Section>
     </>
   );
 }
 
-// 换款式用的缩略图只生成一次，18 张 dataURL 常驻内存
-// 用 2 倍尺寸绘制再缩小显示：细笔画的款式（圆环、波浪线）在 1 倍下会显得发虚
-const swapThumbs: Record<string, string> = {};
-for (const s of STICKERS) swapThumbs[s.id] = stickerThumb(s.id, 96);
+/**
+ * 换款式用的缩略图按需生成并缓存。
+ *
+ * 之前是模块加载时给 39 件各画一张 96px 的 dataURL，全部常驻内存；
+ * 现在只画当前分组里的那几件，切换分组时增量补上。
+ *
+ * 颜色跟随当前图层：默认色是品牌蓝的款式（`tint`）画成图层当前的双色，
+ * 用户把主色改成红色后右栏缩略图也是红的，和画布对得上；
+ * 云朵、爱心这种图形本色的款式保留自己的默认配色，39 件才分得清。
+ */
+const swapThumbCache = new Map<string, string>();
+
+function getSwapThumb(id: string, color: string, color2: string): string {
+  const def = getSticker(id);
+  const c1 = def.tint ? color : def.color;
+  const c2 = def.tint ? color2 : def.color2;
+  const key = `${id}|${c1}|${c2}`;
+  const hit = swapThumbCache.get(key);
+  if (hit) return hit;
+  // 2 倍尺寸绘制再缩小显示：细笔画的款式（圆环、波浪线）在 1 倍下会发虚
+  const url = stickerThumb(id, 64, c1, c2);
+  swapThumbCache.set(key, url);
+  return url;
+}
+
+function ParticleProps({ layer }: { layer: Extract<Layer, { type: 'particles' }> }) {
+  const update = (patch: Partial<typeof layer>) => {
+    useEditor.getState().touch();
+    useEditor.getState().updateLayer(layer.id, patch);
+  };
+  const sceneW = useEditor((s) => s.scene.width);
+
+  /** 换效果：保留位置和动画，数量和尺寸按新效果默认值重置 */
+  const switchEffect = (effect: typeof layer.effect) => {
+    const d = PARTICLE_DEFAULTS[effect];
+    const k = sceneW / 540;
+    useEditor.getState().touch();
+    useEditor.getState().updateLayer(layer.id, {
+      effect,
+      width: Math.round(d.width * k),
+      height: Math.round(d.height * k),
+      count: d.count,
+      size: Math.round(Math.max(4, d.size * k)),
+      speed: d.speed,
+      multicolor: d.multicolor,
+      stroke: d.stroke,
+      // 颜色也一起换：泡泡的淡蓝换到礼花上就不像礼花了。
+      // 用户如果已经改过颜色，这次切换会覆盖——但效果都换了，
+      // 保留旧配色反而更奇怪（红泡泡变红雪花）。
+      color: d.color,
+      color2: d.color2,
+    });
+  };
+
+  return (
+    <>
+      <div className="field">
+        <label>{tr('效果')}</label>
+        <div className="seg sticker-groups" role="group" aria-label={tr('效果')}>
+          {PARTICLE_EFFECTS.map((e) => (
+            <button
+              key={e}
+              className={`seg-btn ${layer.effect === e ? 'on' : ''}`}
+              aria-pressed={layer.effect === e}
+              onClick={() => switchEffect(e)}
+            >
+              {tr(PARTICLE_DEFAULTS[e].name)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="row" style={{ marginTop: 10 }}>
+        <div className="field grow">
+          <label>{tr('数量')} <span className="val">{layer.count}</span></label>
+          <input
+            type="range"
+            min={1}
+            max={80}
+            value={layer.count}
+            aria-label={tr('数量')}
+            onChange={(e) => update({ count: Math.max(1, Number(e.target.value)) })}
+          />
+        </div>
+        <div className="field grow">
+          <label>{tr('大小')} <span className="val">{px(layer.size)}px</span></label>
+          <input
+            type="range"
+            min={2}
+            max={Math.round(sceneW * 0.4)}
+            value={px(layer.size)}
+            aria-label={tr('大小')}
+            onChange={(e) => update({ size: Math.max(2, Number(e.target.value)) })}
+          />
+        </div>
+      </div>
+
+      <div className="sticker-top" style={{ marginTop: 10 }}>
+        <div className="field grow">
+          <label>{tr('速度')} <span className="val">{ratio(layer.speed)}×</span></label>
+          <input
+            type="range"
+            min={0.2}
+            max={3}
+            step={0.05}
+            value={layer.speed}
+            aria-label={tr('速度')}
+            onChange={(e) => update({ speed: Number(e.target.value) })}
+          />
+        </div>
+        <label className="swatch-field" title={tr('主色')}>
+          <span className="swatch-chip" style={{ background: layer.color }} />
+          <span className="swatch-name">{tr('主色')}</span>
+          <input
+            type="color"
+            aria-label={tr('主色')}
+            value={layer.color}
+            onChange={(e) => update({ color: e.target.value })}
+          />
+        </label>
+        <label className="swatch-field" title={tr('辅色')}>
+          <span className="swatch-chip" style={{ background: layer.color2 }} />
+          <span className="swatch-name">{tr('辅色')}</span>
+          <input
+            type="color"
+            aria-label={tr('辅色')}
+            value={layer.color2}
+            onChange={(e) => update({ color2: e.target.value })}
+          />
+        </label>
+      </div>
+
+      <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
+        <label className="check-line">
+          <input
+            type="checkbox"
+            checked={layer.multicolor}
+            onChange={(e) => update({ multicolor: e.target.checked })}
+          />
+          {tr('主辅色交替')}
+        </label>
+        {layer.effect === 'bubble' && (
+          <div className="field" style={{ width: 120 }}>
+            <label>{tr('描边')} <span className="val">{ratio(layer.stroke)}</span></label>
+            <input
+              type="range"
+              min={0.02}
+              max={0.3}
+              step={0.01}
+              value={layer.stroke || 0.1}
+              aria-label={tr('描边')}
+              onChange={(e) => update({ stroke: Number(e.target.value) })}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="hint" style={{ marginTop: 10 }}>
+        {tr('粒子是实时计算的：拖动时间轴任意位置都一致，时长改长会自动多循环几遍，不会重复生成位图。')}
+      </div>
+    </>
+  );
+}
 
 function SceneProps() {
   const scene = useEditor((s) => s.scene);

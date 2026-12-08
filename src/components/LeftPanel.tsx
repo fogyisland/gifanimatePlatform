@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useEditor, assetStore, uid } from '../store/editor';
 import { PRESETS } from '../lib/presets';
-import type { ImageLayer, Layer } from '../lib/types';
+import type { ImageLayer, Layer, ParticleLayer } from '../lib/types';
 import { loadImageAsset } from '../lib/assets';
 import { isImageFile } from '../lib/importMedia';
 import { STICKERS, STICKER_GROUPS, stickerThumb } from '../lib/stickers';
-import { makeShapeLayer, makeStickerLayer, makeTextLayer } from '../lib/layerFactory';
+import { makeParticleLayer, makeShapeLayer, makeStickerLayer, makeTextLayer } from '../lib/layerFactory';
 import { tr } from '../lib/i18n';
 
 type AddTab = 'basic' | 'sticker';
@@ -66,6 +66,10 @@ export default function LeftPanel({
   const addSticker = (id: string) => {
     const layer = makeStickerLayer(scene.width, id);
     if (layer) addLayer(layer);
+  };
+
+  const addParticle = (effect: ParticleLayer['effect']) => {
+    addLayer(makeParticleLayer(scene.width, effect));
   };
 
   const addImage = async () => {
@@ -135,6 +139,8 @@ export default function LeftPanel({
         return '▶';
       case 'sticker':
         return '✦';
+      case 'particles':
+        return '✧';
       default:
         return l.shape === 'ellipse' ? '◯' : l.shape === 'triangle' ? '△' : '▭';
     }
@@ -195,7 +201,12 @@ export default function LeftPanel({
               <span className="add-icon">T</span>{tr('文字')}</button>
             <button className="add-btn" onClick={addImage} title={tr('PNG / JPG / WebP / AVIF / BMP；动图请用「导入素材」')}>
               <span className="add-icon">▣</span>{tr('图片')}</button>
-            {/* 简单版只留四个入口：文字、图片、模板、导入。形状属于「要精确控制版面」的需求，
+            {/* 动态效果不是「一个图形」，而是一群小颗粒，所以单独一个入口。
+                泡泡 / 礼花 / 星光 / 雪花 / 纸屑都在属性里切换，入口只留一个，
+                免得九宫格被五个效果按钮撑成两屏 */}
+            <button className="add-btn" onClick={() => addParticle('bubble')} title={tr('泡泡、礼花、星光、雪花、纸屑')}>
+              <span className="add-icon">✦</span>{tr('动态效果')}</button>
+            {/* 简单版只留几个入口：文字、图片、动态效果、模板、导入。形状属于「要精确控制版面」的需求，
                 留给专业版；这里少三个按钮，新用户第一眼看到的东西少一半 */}
             {!simple && (
               <>
