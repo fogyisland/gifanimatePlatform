@@ -24,7 +24,7 @@ function layerIcon(l: Layer): string {
 }
 
 /** 轨道行高：关键帧和该层「有动画的时间段」都要看得清 */
-const ROW_H = 22;
+const ROW_H = 26;
 
 export default function Timeline({ simple = false }: { simple?: boolean }) {
   const scene = useEditor((s) => s.scene);
@@ -140,6 +140,17 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
   const frameCount = Math.max(2, Math.round(scene.duration * scene.fps));
   const frameNow = Math.round(time * scene.fps);
 
+  /** 悬停提示（约 110px 宽）贴到时间轴两端时向内让位，避免被裁掉 */
+  const tipOffset = (x: number) => {
+    const half = 56;
+    const w = Math.max(240, trackW);
+    const px = x * w;
+    if (px < half) return half - px;
+    if (px > w - half) return w - half - px;
+    return 0;
+  };
+
+
   // 图层从下往上排（画在最底下的图层在最上面），和左栏图层列表顺序一致。
   // 有动画的层排前面，没动画的不白占位置（导出时它们只是静态画面）
   const rows = [...scene.layers]
@@ -147,8 +158,7 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
     .sort((a, b) => Number(b.keyframes.length > 0) - Number(a.keyframes.length > 0));
   const selected = scene.layers.find((l) => l.id === selectedId) ?? null;
   const showRows = !simple && rowsOpen;
-  const rowAreaH = showRows ? Math.min(100, rows.length * ROW_H) : 0;
-
+  const rowAreaH = showRows ? Math.min(130, rows.length * ROW_H) : 0;
   /** 拖动关键帧改时间：一次拖动只留一条撤销 */
   const dragKf = (e: React.PointerEvent, lid: string, index: number) => {
     e.stopPropagation();
@@ -177,7 +187,10 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
   };
 
   return (
-    <div className={`timeline ${showRows ? 'tall' : ''}`} style={{ ['--row-area' as string]: `${rowAreaH}px` }}>
+    <div
+      className={`timeline ${showRows ? 'tall' : ''} ${simple ? 'compact' : ''}`}
+      style={{ ['--row-area' as string]: `${rowAreaH}px` }}
+    >
       <div className="timeline-controls">
         <button
           className="btn primary icon"
@@ -227,13 +240,12 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
         )}
       </div>
 
-      {/* 轨道列放在左侧预留的 --name-w 宽度之后：刻度、进度条、关键帧、播放头
-          共用 0%~100% 这一套坐标，所以关键帧的位置永远和刻度对得上。
-          图层名不是独立一列，而是每行叠在轨道左侧的浮板（只有名称盖住的那段伸进轨道）。 */}
+      {/* 刻度、进度条、关键帧、播放头都放在 .track 里，而 .track 自己让出
+          --name-w 给图层名浮板 —— 于是它们共用 0%~100% 这一套坐标，
+          关键帧的 x 和刻度永远对得上，播放头的 0 也不会落到进度条外面。 */}
       <div className="timeline-body">
         <div
           className="track"
-          ref={trackRef}
           role="slider"
           tabIndex={0}
           aria-label={tr('时间轴')}
@@ -242,12 +254,17 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
           aria-valuenow={Math.round(time * 100) / 100}
           aria-valuetext={tr('{0} 秒，第 {1} 帧', (fixed(time, 2)), (frameNow + 1))}
           onPointerDown={(e) => {
-            // 点在关键帧标记上时由标记自己处理，不要把播放头拽过去
-            if ((e.target as HTMLElement).closest('.kf-mark')) return;
+            const t = e.target as HTMLElement;
+            // 关键帧标记自己处理拖动；轨道区里各行（名称 / 轨道）各自处理
+            if (t.closest('.kf-mark') || t.closest('.track-rows')) return;
             scrubbing.current = true;
             seek(e.clientX);
           }}
           onPointerMove={(e) => {
+            if ((e.target as HTMLElement).closest('.track-rows')) {
+              setHover(null);
+              return;
+            }
             const el = trackRef.current;
             if (!el) return;
             const rect = el.getBoundingClientRect();
@@ -266,10 +283,17 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
             }
           }}
         >
-          {/* 帧刻度 + 刻度线：刻度线伸进轨道区，扫一眼就能对齐到某个关键帧 */}
+          {/* 刻度 / 进度条 / 轨道行 / 播放头都以 --name-w 为同一左边界：
+              前三个在流内自带 margin-left，播放头挂在一块同宽的覆盖层上，
+              于是四者的 0%~100% 是同一把尺子。图层名不在坐标区里，
+              它是每行最左边 78px 的独立列（行本身 padding-left 让出这段）。 */}
           <div className="track-ticks">
             {ticks.map((tk, i) => (
-              <div key={i} className="tick" style={{ left: `${(tk.t / scene.duration) * 100}%` }}>
+              <div
+                key={i}
+                className={`tick ${i === 0 ? 'first' : ''} ${i === ticks.length - 1 ? 'last' : ''}`}
+                style={{ left: `${(tk.t / scene.duration) * 100}%` }}
+              >
                 <span>{tk.label}</span>
                 <i />
               </div>
@@ -298,6 +322,15 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
                     className={`tl-row ${on ? 'on' : ''}`}
                     style={{ height: ROW_H }}
                   >
+                    {/* 名称列：行内最左边固定的 78px，和代号区的左边界一致 */}
+                    <button
+                      className="tl-row-pick"
+                      aria-label={tr('选中{0}', (l.name))}
+                      onClick={() => selectLayer(l.id)}
+                    >
+                      <span className="tl-row-icon">{layerIcon(l)}</span>
+                      <span className="tl-row-name">{l.name}</span>
+                    </button>
                     <div
                       className="tl-row-lane"
                       title={l.name}
@@ -329,31 +362,25 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
                         />
                       ))}
                     </div>
-                    {/* 名称浮板：盖在轨道左端，点选该层 */}
-                    <button
-                      className="tl-row-pick"
-                      aria-label={tr('选中{0}', (l.name))}
-                      onClick={() => selectLayer(l.id)}
-                    >
-                      <span className="tl-row-icon">{layerIcon(l)}</span>
-                      <span className="tl-row-name">{l.name}</span>
-                    </button>
                   </div>
                 );
               })}
             </div>
           )}
 
-          {hover && !scrubbing.current && (
-            <div className="track-hover" style={{ left: `${hover.x * 100}%` }}>
-              <span className="mono">
-                {fixed(hover.t, 2)}{tr('s · 帧')} {Math.round(hover.t * scene.fps) + 1}
-              </span>
-            </div>
-          )}
+          {/* 覆盖层：只放播放头和悬停线，左边界与刻度 / 进度条 / 轨道列对齐 */}
+          <div className="track-scale" ref={trackRef}>
+            {hover && !scrubbing.current && (
+              <div className="track-hover" style={{ left: `${hover.x * 100}%` }}>
+                <span className="mono" style={{ transform: `translate(calc(-50% + ${tipOffset(hover.x)}px), -4px)` }}>
+                  {fixed(hover.t, 2)}{tr('s · 帧')} {Math.round(hover.t * scene.fps) + 1}
+                </span>
+              </div>
+            )}
 
-          <div className="playhead" style={{ left: `${pct}%` }}>
-            <div className="playhead-grip" />
+            <div className="playhead" style={{ left: `${pct}%` }}>
+              <div className="playhead-grip" />
+            </div>
           </div>
         </div>
       </div>

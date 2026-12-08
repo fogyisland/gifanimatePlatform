@@ -496,7 +496,11 @@ const tl0 = await page.evaluate(() => {
     canvasH: Math.round(document.querySelector('canvas')?.getBoundingClientRect().height ?? 0),
   };
 });
-say(`  图层轨道：${tl0.rows} 行，时间轴 ${tl0.h}px ${tl0.rows > 0 && tl0.h > 88 ? '✅ 默认展开' : '❌'}`);
+say(`  图层轨道：${tl0.rows} 行，时间轴 ${tl0.h}px ${tl0.rows > 0 && tl0.h > 104 ? '✅ 默认展开' : '❌'}`);
+say(
+  `  轨道列与进度条同尺：轨道列 ${tl0.lane ? `${tl0.lane.l}px/${tl0.lane.w}px` : '(无)'} · 进度条 ${tl0.rail ? `${tl0.rail.l}px/${tl0.rail.w}px` : '(无)'} ` +
+    `${tl0.lane && tl0.rail && Math.abs(tl0.lane.w - tl0.rail.w) <= 1 && Math.abs(tl0.lane.l - tl0.rail.l) <= 1 ? '✅' : '❌'}`
+);
 // 关键帧 x 与刻度同尺：把播放头放到某个关键帧上，标记中心必须和播放头重合
 const firstMark = page.locator('.tl-row .kf-mark').first();
 const kb0 = await firstMark.boundingBox();
@@ -515,7 +519,7 @@ const align = await page.evaluate(() => {
 say(
   `  关键帧与刻度同尺：标记中心与播放头差 ${align.dHead}px ${Math.abs(align.dHead) <= 1.5 ? '✅' : '❌'}（0 刻度 x=${align.tickX}）`
 );
-void trackBox;say(`  行数多时内部滚动不挤画布：${tl0.scroll ? `${tl0.scroll.ch}/${tl0.scroll.sh}px` : '(无)'}，画布 ${tl0.canvasH}px ${tl0.h <= 190 ? '✅' : '❌'}`);
+void trackBox;say(`  行数多时内部滚动不挤画布：${tl0.scroll ? `${tl0.scroll.ch}/${tl0.scroll.sh}px` : '(无)'}，画布 ${tl0.canvasH}px ${tl0.h <= 236 ? '✅' : '❌'}`);
 
 // 刻度必须落在整帧上、标签不重合
 const ticks = await page.evaluate(() => {
@@ -575,7 +579,52 @@ const saved = await page.evaluate(() => localStorage.getItem('colortrue.timeline
 await page.locator('.tl-rows-toggle').click();
 await wait(280);
 const hOpen = await page.evaluate(() => Math.round(document.querySelector('.timeline').getBoundingClientRect().height));
-say(`  收起 ${hClosed}px / 展开 ${hOpen}px，状态存档 ${saved} ${hClosed === 88 && hOpen > 88 && saved === '0' ? '✅' : '❌'}`);
+say(`  收起 ${hClosed}px / 展开 ${hOpen}px，状态存档 ${saved} ${hClosed === 104 && hOpen > 104 && saved === '0' ? '✅' : '❌'}`);
+
+// 首尾刻度标签不能被播放头圆点 / 轨道边缘裁掉；刻度 0 必须等于轨道左端
+const edges = await page.evaluate(() => {
+  const rail = document.querySelector('.track-rail').getBoundingClientRect();
+  const ticks = Array.from(document.querySelectorAll('.tick span'));
+  const first = ticks[0].getBoundingClientRect();
+  const last = ticks[ticks.length - 1].getBoundingClientRect();
+  const head = document.querySelector('.playhead-grip')?.getBoundingClientRect();
+  return {
+    firstL: Math.round(first.left),
+    firstR: Math.round(first.right),
+    lastL: Math.round(last.left),
+    lastR: Math.round(last.right),
+    railL: Math.round(rail.left),
+    railR: Math.round(rail.right),
+    gripT: head ? Math.round(head.top) : null,
+    firstBottom: Math.round(first.bottom),
+  };
+});
+const firstOk = edges.firstL >= edges.railL - 1 && edges.firstL <= edges.railL + 6 && edges.lastR <= edges.railR + 1 && edges.lastL >= edges.railR - 30;
+const gripOk = edges.gripT !== null && edges.gripT > edges.firstBottom;
+say(
+  `  首尾刻度不出界：0 标签 ${edges.firstL}~${edges.firstR}（轨道左 ${edges.railL}）· 末标签右 ${edges.lastR}（轨道右 ${edges.railR}）` +
+    ` ${firstOk ? '✅' : '❌'}；播放头圆点在刻度下方 ${gripOk ? '✅ 不遮 0' : '❌'}`
+);
+
+// 悬停提示贴边时不溢出轨道
+const railBox = await page.locator('.track-rail').boundingBox();
+const hoverAt = async (p) => {
+  await page.mouse.move(railBox.x + railBox.width * p, railBox.y + railBox.height / 2);
+  await wait(280);
+  return page.evaluate(() => {
+    const rail = document.querySelector('.track-rail').getBoundingClientRect();
+    const span = document.querySelector('.track-hover span');
+    if (!span) return null;
+    const b = span.getBoundingClientRect();
+    return { l: Math.round(b.left - rail.left), r: Math.round(b.right - rail.left), w: Math.round(rail.width) };
+  });
+};
+const hL = await hoverAt(0.01);
+const hR = await hoverAt(0.99);
+const tipOk = hL && hR && hL.l >= -1 && hR.r <= hR.w + 1;
+say(`  悬停提示贴边不溢出：左 ${hL?.l}px / 右端 ${hR?.r}px（轨道宽 ${hR?.w}px） ${tipOk ? '✅' : '❌'}`);
+await page.mouse.move(10, 10);
+await wait(200);
 
 // 播放头按帧吸附：点两次同样的位置读数一致
 const readAt = async (p) => {

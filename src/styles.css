@@ -1115,12 +1115,16 @@ body.resizing-cols {
 /* ==================== 时间轴 ==================== */
 
 .timeline {
-  /* 图层名称浮板宽度：轨道在它右边开始，刻度 / 进度条 / 关键帧共用后面的宽度 */
-  --name-w: 78px;
+  /* 图层名称浮板宽度：轨道在它右边开始，刻度 / 进度条 / 关键帧 / 播放头共用后面的宽度。
+     只有展开图层轨道时才需要让位；简单版没有图层名，整条轨道用满宽 */
+  --name-w: 0px;
+  /* 基础高度：专业版 104px（读数 + 刻度 + 28px 进度条），简单版 92px
+     只用一条进度条，不必占和带轨道一样的空间 */
+  --tl-base: 104px;
   flex: none;
-  /* 基础高度 88px；展开图层轨道时按 --row-area 长高，最多 132px，
+  /* 展开图层轨道时按 --row-area 长高（每行 26px，最多 130px），
      再多的图层在轨道区内部滚动，不把画布挤没 */
-  height: calc(88px + var(--row-area, 0px));
+  height: calc(var(--tl-base) + var(--row-area, 0px));
   background: var(--bg-2);
   border-top: 1px solid var(--line-soft);
   padding: 8px 12px 10px;
@@ -1146,11 +1150,8 @@ body.resizing-cols {
   flex-wrap: nowrap;
   white-space: nowrap;
 }
-/* 读数左对齐到轨道起点：播放键 + 回到开头之后正好是 --name-w */
-.timeline .time-readout {
-  margin-left: calc(var(--name-w) - 76px);
-}.time-readout .tc {
-  font-size: 13px;
+.time-readout .tc {
+  font-size: 14px;
   font-weight: 600;
   color: var(--text);
 }
@@ -1159,9 +1160,9 @@ body.resizing-cols {
 }
 .time-readout .tc-frame {
   margin-left: 6px;
-  padding: 0 6px;
+  padding: 1px 7px;
   border-radius: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
   color: var(--text-dim);
   background: var(--bg-4);
@@ -1182,27 +1183,37 @@ body.resizing-cols {
   align-items: stretch;
   min-height: 0;
 }
+/* 打开轨道时，轨道列让出 78px 给图层名浮板 */
+.timeline.tall {
+  --name-w: 78px;
+}
+
+/* 简单版没有图层轨道，进度条这条不用留 28px 的空位 */
+.timeline.compact {
+  --tl-base: 92px;
+}
 
 .track {
   position: relative;
   width: 100%;
   height: 100%;
   cursor: pointer;
-  padding-top: 16px;
+  padding-top: 18px;
   box-sizing: border-box;
 }
 
+/* 刻度层：从 --name-w 开始，和进度条 / 轨道列 / 播放头共用同一段宽度 */
 .track-ticks {
   position: absolute;
-  inset: 0 0 auto 0;
-  height: 16px;
+  inset: 0 0 auto var(--name-w);
+  height: 18px;
 }
 
 .tick {
   position: absolute;
   top: 0;
   bottom: 0;
-  font-size: 9.5px;
+  font-size: 10.5px;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
   user-select: none;
@@ -1212,10 +1223,19 @@ body.resizing-cols {
   transform: translateX(-50%);
   white-space: nowrap;
 }
+/* 首尾刻度的标签向内展开：0 不会被播放头圆点盖住，末刻度也不会伸出轨道外 */
+.tick.first span {
+  transform: none;
+  margin-left: 2px;
+}
+.tick.last span {
+  transform: translateX(-100%);
+  margin-left: -2px;
+}
 /* 刻度线：从标签底下伸到轨道下方，关键帧落在哪一格里一眼能看出来 */
 .tick i {
   position: absolute;
-  top: 13px;
+  top: 15px;
   bottom: -1000px;
   left: 0;
   width: 1px;
@@ -1224,15 +1244,15 @@ body.resizing-cols {
 }
 .track-rail {
   position: relative;
-  height: 22px;
-  margin: 4px 0 0;
+  height: 28px;
+  margin: 5px 0 0;
   background: var(--bg-3);
-  border-radius: 5px;
+  border-radius: 6px;
   border: 1px solid var(--line-soft);
   /* 不再 overflow:hidden：关键帧标记和轨道区要能露出圆角外一点 */
   overflow: visible;
-  /* 左边让出 --name-w 给图层名浮板，和下方各行的轨道起点对齐 */
-  margin-left: var(--name-w, 0px);
+  /* 左边让出 --name-w 给图层名，和刻度 / 轨道列 / 播放头同一左边界 */
+  margin-left: var(--name-w);
 }
 
 .track-fill {
@@ -1242,13 +1262,25 @@ body.resizing-cols {
   box-shadow: inset -1px 0 0 rgba(28, 78, 216, 0.5);
 }
 
+/* 播放头与悬停线的覆盖层：左边界和刻度 / 进度条 / 轨道列一样让出 --name-w，
+   所以这里的 left:0%~100% 和它们的坐标完全一致 */
+.track-scale {
+  position: absolute;
+  left: var(--name-w);
+  right: 0;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
 /* ---------- 图层轨道 ---------- */
 
 .track-rows {
-  margin-top: 4px;
+  margin-top: 5px;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-top: 2px;
+  /* 高度必须能整除行高：2 行就是 52px，不留 2px 边距造成「最后一行的下边被裁掉」 */
+  box-sizing: border-box;
 }
 
 .tl-empty {
@@ -1262,58 +1294,41 @@ body.resizing-cols {
   border-radius: 5px;
 }
 
-/* 每行 = 固定宽的名称列 + 轨道列。名称列宽固定，轨道列的左右边界
-   就和上方进度条完全一致，关键帧的 x 位置和刻度对得上 */
+/* 每行 = 固定宽的图层名列 + 轨道列。名称列 78px 与上方进度条让出的宽度一致，
+   轨道列的左右边界就和刻度、进度条、播放头完全一致 */
 .tl-row {
   position: relative;
   display: flex;
   align-items: center;
   border-radius: 4px;
 }
-/* 名称列是盖在轨道上的一块「浮板」：这样轨道列始终是满宽，
-   关键帧 x 与刻度完全同尺；名称底色用背板挡住轨道线，看起来仍是两列 */
+/* 左侧图标 + 名称：点一下选中该层 */
 .tl-row-pick {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+  flex: none;
   width: 78px;
+  height: 100%;
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 0 4px 0 2px;
-  background: var(--bg-2);
+  background: none;
   border: none;
   cursor: default;
   text-align: left;
   overflow: hidden;
-  z-index: 2;
-}
-.tl-row:hover .tl-row-pick {
-  background: var(--bg-2);
-}
-.tl-row-pick::after {
-  /* 右侧渐隐，名称和轨道之间不画硬线 */
-  content: '';
-  position: absolute;
-  right: -8px;
-  top: 0;
-  bottom: 0;
-  width: 8px;
-  background: linear-gradient(90deg, var(--bg-2), transparent);
 }
 .tl-row-icon {
   flex: none;
-  width: 13px;
+  width: 15px;
   text-align: center;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-faint);
 }
 .tl-row.on .tl-row-icon {
   color: var(--accent);
 }
 .tl-row-name {
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
@@ -1342,14 +1357,14 @@ body.resizing-cols {
 .tl-row-span {
   position: absolute;
   top: 50%;
-  height: 5px;
-  margin-top: -2.5px;
-  border-radius: 3px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 4px;
   background: rgba(28, 78, 216, 0.1);
   pointer-events: none;
 }
 .tl-row.on .tl-row-span {
-  background: rgba(28, 78, 216, 0.16);
+  background: rgba(28, 78, 216, 0.18);
 }
 
 .kf-mark {
@@ -1374,8 +1389,8 @@ body.resizing-cols {
 }
 .kf-mark::before {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   background: var(--accent-2);
   border-radius: 1px;
   transform: rotate(45deg);
@@ -1400,7 +1415,8 @@ body.resizing-cols {
 
 .playhead {
   position: absolute;
-  top: 12px;
+  /* 从刻度行下方开始：播放头圆点不压住 0 这个刻度标签 */
+  top: 23px;
   bottom: 4px;
   width: 1.5px;
   background: var(--accent);
@@ -1410,11 +1426,11 @@ body.resizing-cols {
 
 .playhead-grip {
   position: absolute;
-  top: -5px;
+  top: -6px;
   left: 50%;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
   background: var(--accent);
   border-radius: 50%;
   box-shadow: var(--shadow-sm);
@@ -3205,11 +3221,11 @@ body.resizing-cols {
   position: absolute;
   bottom: 100%;
   left: 50%;
-  transform: translate(-50%, -3px);
+  transform: translate(-50%, -4px);
   white-space: nowrap;
-  font-size: 10px;
-  line-height: 1.6;
-  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 1.65;
+  padding: 2px 7px;
   border-radius: 4px;
   background: var(--text);
   color: #fff;
