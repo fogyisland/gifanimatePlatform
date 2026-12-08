@@ -209,7 +209,9 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
             ? 'xhs-chat-300'
             : 'xhs'
           : preset.platform === 'douyin'
-            ? 'douyin-240'
+            ? presetId === 'douyin-v'
+              ? 'douyin-v-540x960'
+              : 'douyin-240'
             : 'hd';
     a.download = `colortrue-${suffix}-${Date.now().toString(36)}.gif`;
     a.click();
@@ -595,6 +597,8 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                     <>{tr('小红书群聊与评论表情走「表情包」面板发送，300×300 透明底最稳。 动图建议控制在 2 秒内的短循环，体积压到 2MB 内，加载更快、不易被转成静态图。')}</>
                   ) : presetId === 'douyin-chat' ? (
                     <>{tr('抖音群聊只有走「表情包 → 添加自定义表情」才能保留动态，直接发图文会被转成静帧。 单张建议 ≤5MB、时长 2 秒内，240×240 是表情面板的实际显示尺寸，做更大只是白占体积。')}</>
+                  ) : presetId === 'douyin-v' ? (
+                    <>{tr('竖屏贴片导出时保持透明底，直接拖进剪映即可叠在画面上。若要发布成抖音图文，平台会把 GIF 转成静帧，动态只在视频里保留。')}</>
                   ) : preset.platform === 'xiaohongshu' ? (
                     <>{tr('小红书正文 GIF 上限 10MB，但笔记里内嵌显示宽度只有 540px 左右， 导出 540 宽就够清晰，体积还能小一半以上。若上传后不动， 说明被转成了静态图，可改成 3 秒内的短循环或改发 WebP。')}</>
                   ) : (

@@ -1,13 +1,25 @@
-import { TEMPLATES } from '../lib/templates';
+import { useEffect, useRef, useState } from 'react';
+import { TEMPLATES, templateDuration, templateStill, type Template } from '../lib/templates';
 import { useEditor } from '../store/editor';
 import { getPreset } from '../lib/presets';
+import { drawScene } from '../lib/renderer';
 import type { Scene } from '../lib/types';
 import Modal from './Modal';
 import { tr } from '../lib/i18n';
 
+/**
+ * 筛选入口。
+ *
+ * `全部` 之外，抖音单独一条，其余按模板分类走。抖音模板本身也分属
+ * 表情 / 直播引导 / 口播字幕 / 图文卡点，所以这里是「按平台看」和
+ * 「按用途看」两个维度共用一个筛选槽，避免两排按钮把弹窗挤满。
+ */
+const FILTERS = ['全部', '抖音', '表情', '直播引导', '口播字幕', '图文卡点', '文字动效', '信息卡', '封面'] as const;
+
 export default function TemplatePicker({ onClose }: { onClose: () => void }) {
   const presetId = useEditor((s) => s.presetId);
   const preset = getPreset(presetId);
+  const [filter, setFilter] = useState<typeof FILTERS[number]>('全部');
 
   const apply = (id: string) => {
     const t = TEMPLATES.find((x) => x.id === id);
@@ -22,7 +34,7 @@ export default function TemplatePicker({ onClose }: { onClose: () => void }) {
       height: p.height,
       fps: p.fps,
       background: t.background,
-      duration: t.category === '表情' ? 2 : 3,
+      duration: templateDuration(t),
       layers: t.build(p.width, p.height),
     };
 
@@ -30,9 +42,17 @@ export default function TemplatePicker({ onClose }: { onClose: () => void }) {
     // 「三点信息卡」14 个图层要按 16 次撤销才能回到套用前
     st.replaceScene(scene, t.presetId);
     // 跳到动画中段，让用户立刻看到成品而不是入场前的空画面
-    st.setTime(scene.duration * 0.7);
+    st.setTime(templateStill(t));
     onClose();
   };
+
+  // 只保留有模板的筛选，避免点开一个空分类
+  const filters = FILTERS.filter(
+    (f) => f === '全部' || TEMPLATES.some((t) => (f === '抖音' ? t.douyin : t.category === f))
+  );
+  const list = TEMPLATES.filter((t) =>
+    filter === '全部' ? true : filter === '抖音' ? !!t.douyin : t.category === filter
+  );
 
   const canSticker = preset.transparent;
 
@@ -43,8 +63,21 @@ export default function TemplatePicker({ onClose }: { onClose: () => void }) {
       className="template-modal"
       onClose={onClose}
     >
+      <div className="template-tabs">
+        {filters.map((f) => (
+          <button
+            key={f}
+            className={`seg-btn ${filter === f ? 'on' : ''}`}
+            onClick={() => setFilter(f)}
+          >
+            {tr(f)}
+          </button>
+        ))}
+        <span className="template-count">{list.length}</span>
+      </div>
+
       <div className="template-body">
-        {TEMPLATES.map((t) => {
+        {list.map((t) => {
           const mismatch = t.presetId !== presetId;
           const blocked = t.category === '表情' && !canSticker;
           return (
@@ -53,12 +86,13 @@ export default function TemplatePicker({ onClose }: { onClose: () => void }) {
               className={`template-card ${blocked ? 'dim' : ''}`}
               onClick={() => apply(t.id)}
             >
-              <div className="template-thumb">
-                <TemplatePreview templateId={t.id} />
+              <div className={`template-thumb ${t.background.type === 'transparent' ? 'checker' : ''}`}>
+                <TemplatePreview template={t} />
               </div>
               <div className="template-meta">
                 <div className="template-name">{tr(t.name)}</div>
                 <div className="row" style={{ gap: 4, marginTop: 3 }}>
+                  {t.douyin && <span className="tag good">{tr('抖音')}</span>}
                   <span className="tag">{tr(t.category)}</span>
                   {mismatch && <span className="tag warn">{tr('换预设')}</span>}
                   {blocked && <span className="tag bad">{tr('需透明底')}</span>}
@@ -67,59 +101,51 @@ export default function TemplatePicker({ onClose }: { onClose: () => void }) {
             </button>
           );
         })}
+        {list.length === 0 && <div className="template-empty">{tr('这个分类还没有模板')}</div>}
       </div>
     </Modal>
   );
 }
 
-function TemplatePreview({ templateId }: { templateId: string }) {
-  const t = TEMPLATES.find((x) => x.id === templateId);
-  if (!t) return null;
-  const W = 108, H = 144;
-  // 用 layer 的静态属性画极简骨架预览
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%">
-      <rect width={W} height={H} fill="#161a21" />
-      {t.build(W, H).map((l, i) => {
-        if (l.type === 'shape') {
-          const x = W / 2 + l.base.x - l.width / 2;
-          const y = H / 2 + l.base.y - l.height / 2;
-          return l.shape === 'ellipse' ? (
-            <ellipse
-              key={i}
-              cx={W / 2 + l.base.x}
-              cy={H / 2 + l.base.y}
-              rx={l.width / 2}
-              ry={l.height / 2}
-              fill={l.fill}
-            />
-          ) : (
-            <rect key={i} x={x} y={y} width={l.width} height={l.height} rx={l.radius} fill={l.fill} />
-          );
-        }
-        if (l.type === 'text') {
-          const lines = l.text.split('\n');
-          return (
-            <text
-              key={i}
-              x={W / 2 + l.base.x}
-              y={H / 2 + l.base.y - ((lines.length - 1) * l.fontSize * 0.6) / 2}
-              fill={l.color}
-              fontSize={Math.min(l.fontSize, 13)}
-              fontWeight={l.fontWeight}
-              textAnchor={l.align === 'left' ? 'start' : l.align === 'right' ? 'end' : 'middle'}
-              dominantBaseline="middle"
-            >
-              {lines.map((ln, k) => (
-                <tspan key={k} x={W / 2 + l.base.x} dy={k === 0 ? 0 : l.fontSize * 0.62}>
-                  {ln.slice(0, 10)}
-                </tspan>
-              ))}
-            </text>
-          );
-        }
-        return null;
-      })}
-    </svg>
-  );
+/**
+ * 模板缩略图：走和画布、导出完全相同的 `drawScene`。
+ *
+ * 之前这里用 SVG 手画形状和文字，小物件、粒子层根本画不出来，
+ * 于是以贴纸为主的模板缩略图是空白一片。改成真实渲染之后，
+ * 缩略图里看到的排版、配色、入场状态就是套用后得到的东西。
+ *
+ * 画布按模板比例的缩略尺寸建场景参数（模板里的尺寸全是相对 w/h 的），
+ * 所以既不失真，也不用为每张缩略图分配一张全尺寸画布。
+ */
+function TemplatePreview({ template }: { template: Template }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const preset = getPreset(template.presetId);
+    // 长边 280 足够在卡片里看清排版，又不会为十几张缩略图占掉大量显存
+    const W = preset.width >= preset.height ? 280 : Math.round((280 * preset.width) / preset.height);
+    const H = preset.width >= preset.height ? Math.round((280 * preset.height) / preset.width) : 280;
+
+    canvas.width = W;
+    canvas.height = H;
+
+    const scene: Scene = {
+      width: W,
+      height: H,
+      fps: preset.fps,
+      duration: templateDuration(template),
+      background: template.background,
+      layers: template.build(W, H),
+    };
+
+    // 和套用后停住的时刻保持一致：看起来就是「你会得到的那一帧」
+    drawScene(ctx, scene, { time: templateStill(template), assets: new Map() });
+  }, [template]);
+
+  return <canvas ref={ref} className="template-canvas" />;
 }

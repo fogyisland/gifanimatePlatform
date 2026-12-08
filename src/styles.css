@@ -2622,12 +2622,65 @@ body.resizing-cols {
   max-width: 100%;
 }
 
+/* 筛选条：模板多了之后按平台 / 用途收窄，避免一屏几十张卡片翻着找 */
+.template-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 18px 0;
+  border-bottom: 1px solid var(--line-soft);
+  padding-bottom: 12px;
+}
+
+.template-count {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
 .template-body {
   padding: 16px 18px;
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  /* 默认的 stretch 会把每一行压到「刚好填满可视高度」，卡片底部的标签行
+     于是被裁掉一半。这里让行按内容取高，装不下时整块滚动。 */
+  align-items: start;
+  grid-auto-rows: max-content;
   gap: 12px;
+}
+
+.template-empty {
+  grid-column: 1 / -1;
+  padding: 28px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* 窄屏：卡片缩到两列，筛选条允许横向滚动而不是折成三行把弹窗顶满 */
+@media (max-width: 620px) {
+  .template-body {
+    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+    gap: 9px;
+    padding: 12px;
+  }
+  .template-tabs {
+    padding: 10px 12px;
+    gap: 3px;
+  }
+  .template-thumb {
+    height: 116px;
+  }
+  .template-name {
+    font-size: 11px;
+  }
+  /* 小屏一张卡最多两个标签，多的换行会让卡片高矮不一 */
+  .template-meta .row .tag:nth-child(n + 3) {
+    display: none;
+  }
 }
 
 .template-card {
@@ -2648,10 +2701,39 @@ body.resizing-cols {
   opacity: 0.55;
 }
 
+/* 缩略图尺寸不再锁死 3:4：抖音竖屏模板是 9:16、表情是 1:1，
+   统一用固定高度 + 居中，画布自己按模板比例撑开 */
 .template-thumb {
-  aspect-ratio: 3 / 4;
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
   background: var(--bg);
+  padding: 4px;
+}
+
+/* 透明底模板用棋盘格示意「这一块是空的」，否则缩略图看着像白底 */
+.template-thumb.checker {
+  background-color: #fdfefe;
+  background-image: linear-gradient(45deg, #e8edf4 25%, transparent 25%),
+    linear-gradient(-45deg, #e8edf4 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e8edf4 75%),
+    linear-gradient(-45deg, transparent 75%, #e8edf4 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+}
+
+.template-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* 只有透明底那一类加投影：让贴纸在棋盘格上立起来，看得出前后层 */
+.template-thumb.checker .template-canvas {
+  filter: drop-shadow(0 2px 5px rgba(12, 24, 43, 0.18));
 }
 
 .template-meta {
@@ -2661,6 +2743,13 @@ body.resizing-cols {
 .template-name {
   font-size: 11.5px;
   font-weight: 600;
+}
+
+/* 一张卡最多会挂四个标签（抖音 / 分类 / 换预设 / 需透明底），
+   162px 宽放不下一行。允许换行，否则最右边那个会被卡片裁掉半个字。 */
+.template-meta .row {
+  flex-wrap: wrap;
+  row-gap: 3px;
 }
 
 .warn-box {
