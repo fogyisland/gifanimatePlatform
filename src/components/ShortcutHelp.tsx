@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import Modal from './Modal';
 import { tr } from '../lib/i18n';
 
 const GROUPS = [
@@ -43,56 +44,49 @@ const GROUPS = [
  * 而「逐帧移动」「吸附中线」这类功能不知道就等于没有。
  */
 export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
+  // 全局的「? 切换本面板」在弹窗打开时会被遮罩标记拦掉（否则会在背后的画布上误触发）。
+  // 这个面板自己处理一次，保证文档里写的「? 显示 / 关闭」仍然成立。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal shortcut-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={tr('键盘快捷键')}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="modal-head">
-          <div>
-            <div className="modal-title">{tr('键盘快捷键')}</div>
-            <div className="hint">{tr('在画布或时间轴上操作时生效；输入框内不触发')}</div>
-          </div>
-          <button className="btn ghost icon" onClick={onClose} aria-label={tr('关闭')}>
-            ×
-          </button>
-        </header>
-
-        <div className="shortcut-body">
-          {GROUPS.map((g) => (
-            <section key={g.title}>
-              <h4>{tr(g.title)}</h4>
-              <dl>
-                {g.items.map((it) => (
-                  <div key={it.desc}>
-                    <dt>
-                      {it.keys.map((k, i) => (
-                        <span key={k}>
-                          {i > 0 && <span className="kbd-plus">+</span>}
-                          <kbd>{tr(k)}</kbd>
-                        </span>
-                      ))}
-                    </dt>
-                    <dd>{tr(it.desc)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          ))}
-        </div>
+    <Modal
+      title={tr('键盘快捷键')}
+      hint={tr('在画布或时间轴上操作时生效；输入框内不触发')}
+      className="shortcut-modal"
+      onClose={onClose}
+    >
+      <div className="shortcut-body">
+        {GROUPS.map((g) => (
+          <section key={g.title}>
+            <h4>{tr(g.title)}</h4>
+            <dl>
+              {g.items.map((it) => (
+                <div key={it.desc}>
+                  <dt>
+                    {it.keys.map((k, i) => (
+                      <span key={k}>
+                        {i > 0 && <span className="kbd-plus">+</span>}
+                        <kbd>{tr(k)}</kbd>
+                      </span>
+                    ))}
+                  </dt>
+                  <dd>{tr(it.desc)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -10,6 +10,7 @@ import {
 import { useEditor, uid } from '../store/editor';
 import { IMPORT_FRAME_BUDGET } from '../lib/presets';
 import type { FrameSequence, SequenceLayer } from '../lib/types';
+import Modal from './Modal';
 import { tr } from '../lib/i18n';
 
 type Kind = 'gif' | 'video' | 'frames';
@@ -33,6 +34,7 @@ const KIND_HINT: Record<Kind, string> = {
 };
 
 export default function ImportPanel({ onClose, onImported, initialFiles }: Props) {
+  const sceneDuration = useEditor((s) => s.scene.duration);
   const [files, setFiles] = useState<File[]>([]);
   const [kind, setKind] = useState<Kind>('gif');
   const [frames, setFrames] = useState<FrameSequence | null>(null);
@@ -176,7 +178,13 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
         radius: 0,
         offsetMs: 0,
       };
-      st.addLayer(layer, { duration: Math.min(10, Math.max(0.5, frames.totalMs / 1000)) });
+      st.addLayer(layer, {
+        // 不能直接把画布时长改成素材时长：实测导入一个 0.9s 的 GIF 后，
+        // 原本 3s 的动画被静默截成 0.9s，用户只会觉得「我的东西没了」。
+        // 取两者较大值——素材比画布长时必须延长（否则播不完），
+        // 素材比画布短时保留用户原来的时长（序列会自己循环）。
+        duration: Math.min(10, Math.max(st.scene.duration, frames.totalMs / 1000)),
+      });
     } else {
       // 取首帧作为静态素材
       const c = document.createElement('canvas');
@@ -208,21 +216,18 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
 
   const estMb = frames ? (frames.width * frames.height * 4 * frames.frames.length) / 1048576 : 0;
   const overBudget = estMb > IMPORT_FRAME_BUDGET / 1048576;
+  const mediaSeconds = frames ? frames.totalMs / 1000 : 0;
+  const finalDuration = frames ? Math.min(10, Math.max(sceneDuration, mediaSeconds)) : 0;
+  const extendsDuration = frames ? mediaSeconds > sceneDuration + 0.001 : false;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal import-modal" onClick={(e) => e.stopPropagation()}>
-        <header className="modal-head">
-          <div>
-            <div className="modal-title">{tr('导入素材')}</div>
-            <div className="hint">{tr(KIND_HINT[kind])}</div>
-          </div>
-          <button className="btn ghost icon" onClick={onClose}>
-            ×
-          </button>
-        </header>
-
-        <div className="import-body">
+    <Modal
+      title={tr('导入素材')}
+      hint={tr(KIND_HINT[kind])}
+      className="import-modal"
+      onClose={onClose}
+    >
+      <div className="import-body">
           <div className="import-sources">
             <label
               className="dropzone"
@@ -339,6 +344,14 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
                 </div>
               </div>
 
+              {asAnimation && (
+                <div className={`note-box`} style={{ marginTop: 10 }}>
+                  {extendsDuration
+                    ? tr('素材 {0}s 比当前画布 {1}s 长，导入后画布时长会延长到 {2}s，才能完整播完。', (mediaSeconds.toFixed(2)), (sceneDuration.toFixed(2)), (finalDuration.toFixed(2)))
+                    : tr('素材 {0}s，画布时长保持 {1}s；素材会循环播放，不会被截断。', (mediaSeconds.toFixed(2)), (finalDuration.toFixed(2)))}
+                </div>
+              )}
+
               <div className="filmstrip">
                 {frames.frames.slice(0, 24).map((f, i) => (
                   <FilmThumb key={i} frame={f} />
@@ -370,8 +383,7 @@ export default function ImportPanel({ onClose, onImported, initialFiles }: Props
             </>
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

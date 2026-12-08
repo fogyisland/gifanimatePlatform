@@ -7,6 +7,35 @@ import { tr } from './i18n';
 
 export type EncoderPreset = 'gifski' | 'gifenc-fast' | 'gifenc-small';
 
+/** 进度附带的信息：体积自适应时告诉 UI 现在是第几轮、一共最多几轮 */
+export interface EncodeProgressMeta {
+  attempt?: number;
+  maxAttempts?: number;
+}
+
+export type ProgressFn = (phase: string, progress: number, meta?: EncodeProgressMeta) => void;
+
+/**
+ * 用户主动取消编码。
+ *
+ * 单独一个类型而不是普通 Error：上层要能区分「取消」和「真的编不出来」，
+ * 否则点取消会弹一个红色错误框，看起来像是操作失败。
+ */
+export class EncodeAbortError extends Error {
+  override name = 'AbortError';
+  constructor(message = 'aborted') {
+    super(message);
+  }
+}
+
+export function isEncodeAbortError(e: unknown): boolean {
+  return e instanceof Error && (e.name === 'AbortError' || e instanceof EncodeAbortError);
+}
+
+function ensureLive(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new EncodeAbortError();
+}
+
 export interface EncodeOptions {
   scene: Scene;
   assets: Map<string, Asset>;
@@ -24,7 +53,9 @@ export interface EncodeOptions {
   outHeight: number;
   fps: number;
   /** 单帧回调：进度 0..1 */
-  onProgress?: (phase: string, progress: number) => void;
+  onProgress?: ProgressFn;
+  /** 取消信号：渲染/编码/体积搜索的每个阶段都会检查 */
+  signal?: AbortSignal;
 }
 
 export interface EncodeResult {
@@ -81,7 +112,8 @@ export function renderFrames(
   fps: number,
   frameCount: number,
   onProgress?: (p: number) => void,
-  startTime = 0
+  startTime = 0,
+  signal?: AbortSignal
 ): { frames: Uint8Array[] } {
   const { ctx } = createCanvas(outWidth, outHeight);
   const frames: Uint8Array[] = [];
@@ -93,6 +125,7 @@ export function renderFrames(
   const srcCanvas = createCanvas(scene.width, scene.height);
 
   for (let i = 0; i < frameCount; i++) {
+    ensureLive(signal);
     // 从 startTime 开始循环，让首帧落在画面最完整的时刻
     const t = (startTime + i / fps) % scene.duration;
     drawScene(srcCanvas.ctx, scene, { time: t, assets });
@@ -129,15 +162,20 @@ async function encodeGifski(
   quality: number,
   onProgress?: (p: number) => void,
   /** 是否保留 frames（体积自适应时同一批帧要编多次） */
-  preserve = false
+  preserve = false,
+  signal?: AbortSignal
 ): Promise<Uint8Array> {
+  ensureLive(signal);
   if (onProgress) onProgress(0.2);
 
   const worker = getGifskiWorker();
   if (!worker) {
-    // Worker 不可用（如隐私模式限制）：回退主线程单线程编码
+    // Worker 不可用（如隐私模式限制）：回退主线程单线程编码。
+    // 这条路径是同步 wasm，调用期间无法真正打断，只能在前后各检查一次。
     const mod = await import('gifski-wasm');
+    ensureLive(signal);
     const out = await mod.encode({ frames, width, height, fps, quality, resizeWidth: width, resizeHeight: height });
+    ensureLive(signal);
     if (onProgress) onProgress(0.95);
     return out instanceof Uint8Array ? out : new Uint8Array(out as ArrayBuffer);
   }
@@ -179,48 +217,71 @@ async function encodeGifski(
     ticker = setInterval(tick, 150);
   }
 
-  const bytes = await new Promise<Uint8Array>((resolve, reject) => {
-    // 看门狗：gifski Worker 在极端帧量下可能长时间无响应而不报错。
-    // 没有兜底的话，界面会一直停在进度条上，用户只能刷新页面。
-    // 超时后标记 Worker 不可用，后续编码自动退回主线程单线程路径。
-    const megapixels = (width * height * frames.length) / 1e6;
-    const budgetMs = Math.min(300000, Math.max(60000, megapixels * 4000));
+  let onAbort: (() => void) | undefined;
+  try {
+    const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+      // 看门狗：gifski Worker 在极端帧量下可能长时间无响应而不报错。
+      // 没有兜底的话，界面会一直停在进度条上，用户只能刷新页面。
+      // 超时后标记 Worker 不可用，后续编码自动退回主线程单线程路径。
+      const megapixels = (width * height * frames.length) / 1e6;
+      const budgetMs = Math.min(300000, Math.max(60000, megapixels * 4000));
 
-    const watchdog = setTimeout(() => {
-      if (!gifskiPending.has(id)) return;
-      gifskiPending.delete(id);
-      gifskiWorkerBroken = true;
-      gifskiWorker = null;
-      try {
-        worker.terminate();
-      } catch {
-        /* 终止失败也无所谓，反正不再使用 */
-      }
-      reject(
-        new GifskiTimeoutError(
-          tr('编码超时（超过 {0} 秒未完成）。帧数或尺寸偏大时可能发生，', (Math.round(budgetMs / 1000))) +
-            tr(`请把帧率或时长调小后重试；下次编码会自动改用兼容模式。`)
-        )
-      );
-    }, budgetMs);
+      let onAbortLocal: (() => void) | undefined;
+      let watchdog: ReturnType<typeof setTimeout> | undefined;
+      const cleanup = () => {
+        if (watchdog !== undefined) clearTimeout(watchdog);
+        if (onAbortLocal) signal?.removeEventListener('abort', onAbortLocal);
+      };
 
-    gifskiPending.set(id, {
-      resolve: (b) => {
-        clearTimeout(watchdog);
-        resolve(b);
-      },
-      reject: (e) => {
-        clearTimeout(watchdog);
-        reject(e);
-      },
+      watchdog = setTimeout(() => {
+        if (!gifskiPending.has(id)) return;
+        gifskiPending.delete(id);
+        cleanup();
+        gifskiWorkerBroken = true;
+        gifskiWorker = null;
+        try {
+          worker.terminate();
+        } catch {
+          /* 终止失败也无所谓，反正不再使用 */
+        }
+        reject(
+          new GifskiTimeoutError(
+            tr('编码超时（超过 {0} 秒未完成）。帧数或尺寸偏大时可能发生，', (Math.round(budgetMs / 1000))) +
+              tr(`请把帧率或时长调小后重试；下次编码会自动改用兼容模式。`)
+          )
+        );
+      }, budgetMs);
+
+      gifskiPending.set(id, {
+        resolve: (b) => {
+          cleanup();
+          resolve(b);
+        },
+        reject: (e) => {
+          cleanup();
+          reject(e);
+        },
+      });
+
+      onAbortLocal = () => {
+        if (!gifskiPending.has(id)) return;
+        // 终止 Worker 才能真正停下 wasm 计算；只把 Promise reject 掉的话，
+        // 后台线程还会继续算几十秒，用户重新点编码会排在旧任务后面。
+        terminateGifskiWorker(new EncodeAbortError());
+      };
+      onAbort = onAbortLocal;
+      if (signal) signal.addEventListener('abort', onAbortLocal, { once: true });
+
+      worker.postMessage({ id, frames: buffers, width, height, fps, quality }, transfer);
     });
-    worker.postMessage({ id, frames: buffers, width, height, fps, quality }, transfer);
-  }).finally(() => {
-    if (ticker !== undefined) clearInterval(ticker);
-  });
 
-  if (onProgress) onProgress(1);
-  return bytes;
+    ensureLive(signal);
+    if (onProgress) onProgress(1);
+    return bytes;
+  } finally {
+    if (ticker !== undefined) clearInterval(ticker);
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
+  }
 }
 
 /* ---------------- gifski Worker 管理 ---------------- */
@@ -237,6 +298,21 @@ const gifskiPending = new Map<
   number,
   { resolve: (b: Uint8Array) => void; reject: (e: Error) => void }
 >();
+
+/** 立刻杀掉 Worker，并让所有在途请求以指定错误结束 */
+function terminateGifskiWorker(reason: Error): void {
+  const w = gifskiWorker;
+  gifskiWorker = null;
+  if (w) {
+    try {
+      w.terminate();
+    } catch {
+      /* 已经死了就算了 */
+    }
+  }
+  for (const [, p] of gifskiPending) p.reject(reason);
+  gifskiPending.clear();
+}
 
 function getGifskiWorker(): Worker | null {
   if (gifskiWorker) return gifskiWorker;
@@ -278,7 +354,12 @@ function getGifskiWorker(): Worker | null {
  * GIF 本身循环播放，从任意时刻开始观感一致，因此把起点移到
  * 非透明像素最多、颜色也最丰富的时刻，首帧自动成为合格封面。
  */
-function pickCoverTime(scene: Scene, assets: Map<string, Asset>, fps: number): number {
+function pickCoverTime(
+  scene: Scene,
+  assets: Map<string, Asset>,
+  fps: number,
+  signal?: AbortSignal
+): number {
   // 判断"哪一帧最适合当封面"只需要粗略信号：先按场景尺寸渲染，
   // 再缩到长边 160 的小画布上采样，把昂贵的 getImageData 开销压到 1/20。
   const src = createCanvas(scene.width, scene.height);
@@ -293,6 +374,7 @@ function pickCoverTime(scene: Scene, assets: Map<string, Asset>, fps: number): n
   let bestScore = -1;
 
   for (let t = 0; t < dur; t += step) {
+    ensureLive(signal);
     drawScene(src.ctx, scene, { time: t, assets });
 
     small.ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -645,13 +727,15 @@ async function encodeRendered(
     outHeight: number;
     fps: number;
     startTime: number;
-    onProgress?: (phase: string, progress: number) => void;
+    onProgress?: ProgressFn;
     /** 保留帧数据（体积自适应时同一批帧要编多次） */
     preserveFrames?: boolean;
+    signal?: AbortSignal;
   },
   warnings: string[]
 ): Promise<Omit<EncodeResult, 'encoderMs'> & { encoderMs: number }> {
   const t0 = performance.now();
+  ensureLive(opts.signal);
 
   let bytes: Uint8Array;
   if (opts.preset === 'gifski') {
@@ -663,7 +747,8 @@ async function encodeRendered(
         opts.fps,
         opts.quality,
         (p) => opts.onProgress?.('编码', p),
-        opts.preserveFrames
+        opts.preserveFrames,
+        opts.signal
       );
     } catch (e) {
       // gifski 超时不该让整次导出失败：退回纯 JS 编码器，
@@ -671,6 +756,7 @@ async function encodeRendered(
       if (!(e instanceof GifskiTimeoutError)) throw e;
       warnings.push(tr('高质量通道响应超时，已自动改用兼容编码器完成本次导出（画质略低）。'));
       opts.onProgress?.('编码', 0.05);
+      ensureLive(opts.signal);
 
       // 零拷贝把帧转移给 Worker 后，超时并终止 Worker 会让这些 buffer 变成 detached，
       // 直接拿来编码会得到全黑帧。检测到这种情况就重新渲染一遍。
@@ -684,7 +770,8 @@ async function encodeRendered(
             opts.fps,
             Math.max(2, Math.round(opts.scene.duration * opts.fps)),
             undefined,
-            opts.startTime
+            opts.startTime,
+            opts.signal
           ).frames
         : frames;
 
@@ -697,10 +784,12 @@ async function encodeRendered(
         opts.dither,
         opts.transparent
       );
+      ensureLive(opts.signal);
     } finally {
       opts.onProgress?.('编码', 0.95);
     }
   } else {
+    ensureLive(opts.signal);
     bytes = await encodeGifenc(
       frames,
       opts.outWidth,
@@ -710,9 +799,11 @@ async function encodeRendered(
       opts.dither,
       opts.transparent
     );
+    ensureLive(opts.signal);
     opts.onProgress?.('编码', 0.95);
   }
 
+  ensureLive(opts.signal);
   opts.onProgress?.('质检', 0.9);
   const { report, frameColors } = measureQuality(bytes, opts.scene, opts.assets, opts.startTime);
 
@@ -741,7 +832,7 @@ export async function encodeGif(opts: EncodeOptions): Promise<EncodeResult> {
 
   // 首帧封面：找到画面最完整的时刻作为循环起点，避免首帧空白
   opts.onProgress?.('选封面', 0);
-  const startTime = pickCoverTime(opts.scene, opts.assets, opts.fps);
+  const startTime = pickCoverTime(opts.scene, opts.assets, opts.fps, opts.signal);
   if (startTime > 0.001) {
     warnings.push(
       tr('首帧原本是空白（入场动画从透明开始），已把循环起点移到 {0}s，', (startTime.toFixed(2))) +
@@ -759,8 +850,10 @@ export async function encodeGif(opts: EncodeOptions): Promise<EncodeResult> {
     opts.fps,
     frameCount,
     (p) => opts.onProgress?.('渲染帧', p),
-    startTime
+    startTime,
+    opts.signal
   );
+  ensureLive(opts.signal);
 
   const res = await encodeRendered(frames, { ...opts, startTime }, warnings);
   return { ...res, encoderMs: performance.now() - t0 };
@@ -777,16 +870,22 @@ export async function encodeGif(opts: EncodeOptions): Promise<EncodeResult> {
 export async function encodeToTargetSize(
   opts: EncodeOptions,
   targetBytes: number,
-  onProgress?: (phase: string, p: number) => void
+  onProgress?: ProgressFn
 ): Promise<EncodeResult & { attempts: number; note: string }> {
-  const report = (ph: string, p: number) => onProgress?.(ph, p);
+  const MAX_ATTEMPTS = 7;
+  // 体积自适应会编 2~7 轮。进度条每轮都从 0 重爬，看起来像卡死循环；
+  // 把「第 N/7 轮」透给 UI，用户才知道它在推进而不是原地打转。
+  let currentAttempt = 1;
+  const report = (ph: string, p: number) =>
+    onProgress?.(ph, p, { attempt: Math.max(1, currentAttempt), maxAttempts: MAX_ATTEMPTS });
 
   // 帧缓存：分辨率 + 帧率决定帧序列，变了才重渲染
   const frameCache = new Map<string, { frames: Uint8Array[]; startTime: number }>();
 
   const warnings: string[] = [];
+  ensureLive(opts.signal);
   report('选封面', 0);
-  const coverTime = pickCoverTime(opts.scene, opts.assets, opts.fps);
+  const coverTime = pickCoverTime(opts.scene, opts.assets, opts.fps, opts.signal);
   if (coverTime > 0.001) {
     warnings.push(
       tr('首帧原本是空白（入场动画从透明开始），已把循环起点移到 {0}s，', (coverTime.toFixed(2))) +
@@ -795,6 +894,7 @@ export async function encodeToTargetSize(
   }
 
   const getFrames = (w: number, h: number, fps: number) => {
+    ensureLive(opts.signal);
     const key = `${w}x${h}@${fps}`;
     const hit = frameCache.get(key);
     if (hit) return hit;
@@ -811,8 +911,10 @@ export async function encodeToTargetSize(
       fps,
       planFrameCount(opts.scene.duration, fps),
       (p) => report('渲染帧', p),
-      coverTime
+      coverTime,
+      opts.signal
     );
+    ensureLive(opts.signal);
     const entry = { frames, startTime: coverTime };
     frameCache.set(key, entry);
     return entry;
@@ -841,8 +943,11 @@ export async function encodeToTargetSize(
         outHeight: h,
         fps,
         startTime,
-        onProgress: onProgress ? (ph, p) => onProgress(ph, p) : undefined,
+        onProgress: onProgress
+          ? (ph, p) => onProgress(ph, p, { attempt: Math.max(1, currentAttempt), maxAttempts: MAX_ATTEMPTS })
+          : undefined,
         preserveFrames: preserve,
+        signal: opts.signal,
       },
       warnings
     );
@@ -855,6 +960,8 @@ export async function encodeToTargetSize(
    * 大画布下帧数据能到 250MB，多复制一份很容易撑爆标签页。
    */
   let keepFrames = false;
+  // completed attempts 计数；attempt() 在开跑前把轮次设成「已完成 + 1」
+  let tries = 0;
   const attempt = async (
     q: number,
     w: number,
@@ -862,8 +969,12 @@ export async function encodeToTargetSize(
     fps: number,
     preset: EncoderPreset
   ) => {
+    ensureLive(opts.signal);
+    currentAttempt = tries + 1;
     const res = await run(q, w, h, fps, preset, keepFrames);
+    tries++;
     if (!keepFrames) frameCache.clear();
+    ensureLive(opts.signal);
     return res;
   };
 
@@ -879,12 +990,11 @@ export async function encodeToTargetSize(
   // 先试最高画质
   const best = await attempt(opts.quality, opts.outWidth, opts.outHeight, opts.fps, opts.preset);
   if (best.usedBytes <= targetBytes) {
-    return withWarnings(best, tr('最高画质已满足 {0} KB 上限', (kb)), 1);
+    return withWarnings(best, tr('最高画质已满足 {0} KB 上限', (kb)), tries);
   }
 
   // 需要继续试 → 从这里开始保留帧，避免每次都重渲染
   keepFrames = true;
-  let tries = 1;
 
   // 用最快的编码器（gifenc，纯 JS）先探底：目标体积到底可不可达。
   // 不可达时就没必要在 gifski 上二分 5~7 轮——实测那会让用户干等 80 秒。
@@ -905,7 +1015,7 @@ export async function encodeToTargetSize(
       lo = 0; // gifski 最低画质都超限，只能用 gifenc 的探底结果
     }
 
-    while (hi - lo > 2 && tries < 7) {
+    while (hi - lo > 2 && tries < MAX_ATTEMPTS) {
       const mid = Math.round((lo + hi) / 2);
       const res = await attempt(mid, opts.outWidth, opts.outHeight, opts.fps, opts.preset);
       tries++;
@@ -933,6 +1043,7 @@ export async function encodeToTargetSize(
     Math.max(4, Math.round(opts.fps * 0.7)),
     Math.max(4, Math.round(opts.fps * 0.5)),
   ]) {
+    ensureLive(opts.signal);
     const res = await attempt(50, opts.outWidth, opts.outHeight, fps, opts.preset);
     tries++;
     if (res.usedBytes <= targetBytes) {

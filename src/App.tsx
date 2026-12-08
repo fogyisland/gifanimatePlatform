@@ -15,6 +15,7 @@ import { isImageFile, isVideoFile } from './lib/importMedia';
 import { loadLocal, parseProject, saveLocal, serializeProject } from './lib/project';
 import { tr } from './lib/i18n';
 import { useMode } from './lib/mode';
+import { isOverlayOpen } from './lib/overlay';
 import LangToggle from './components/LangToggle';
 import ModeToggle from './components/ModeToggle';
 import StepsBar from './components/StepsBar';
@@ -26,6 +27,10 @@ export default function App() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [importFiles, setImportFiles] = useState<File[]>([]);
+  /** 手机端三栏放不下：改成「内容 / 画布 / 属性」三个面板切换 */
+  const [mobileTab, setMobileTab] = useState<'content' | 'canvas' | 'props'>(() =>
+    useEditor.getState().scene.layers.length ? 'canvas' : 'content'
+  );
   const [toast, setToast] = useState('');
   const [hasLocal, setHasLocal] = useState(false);
   /** 本地存档的摘要，给首页「继续上次工程」用；避免每次渲染都解析一遍存档 */
@@ -226,6 +231,9 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+      // 弹窗打开时，所有全局快捷键都让路。
+      // 之前导出面板开着按 Delete 会删掉背后选中的图层，用户根本看不见。
+      if (isOverlayOpen()) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -269,26 +277,42 @@ export default function App() {
     // 静态图直接上画布：拖入多张图片仍按「每张一个图层」处理，保持可预期。
     // 想做逐帧动画请走「导入素材 → 选择图片文件夹」，那里有明确的序列语义。
     const images = all.filter(isImageFile);
+    const failed: string[] = [];
 
     for (const file of images) {
-      const asset = await loadImageAsset(file);
-      useEditor.getState().registerAsset(asset);
-      const { uid } = await import('./store/editor');
-      const scene = useEditor.getState().scene;
-      useEditor.getState().addLayer({
-        id: uid('layer'),
-        name: asset.name,
-        type: 'image',
-        visible: true,
-        keyframes: [],
-        base: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
-        assetId: asset.id,
-        width: Math.round(scene.width * 0.7),
-        fit: 'contain',
-        radius: 0,
-      });
+      try {
+        const asset = await loadImageAsset(file);
+        useEditor.getState().registerAsset(asset);
+        const { uid } = await import('./store/editor');
+        const scene = useEditor.getState().scene;
+        useEditor.getState().addLayer({
+          id: uid('layer'),
+          name: asset.name,
+          type: 'image',
+          visible: true,
+          keyframes: [],
+          base: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
+          assetId: asset.id,
+          width: Math.round(scene.width * 0.7),
+          fit: 'contain',
+          radius: 0,
+        });
+      } catch {
+        // 单个文件失败不能中断整批：之前一张坏图会让后面的图片全部静默丢掉
+        failed.push(file.name);
+      }
     }
-    if (images.length) notify(tr('已导入 {0} 张图片', (images.length)));
+    const okCount = images.length - failed.length;
+    if (failed.length) {
+      const names = failed.slice(0, 2).join('、') + (failed.length > 2 ? '…' : '');
+      notify(
+        okCount > 0
+          ? tr('已导入 {0} 张，{1} 张读取失败：{2}', (okCount), (failed.length), names)
+          : tr('{0} 张图片读取失败：{1}', (failed.length), names)
+      );
+    } else if (images.length) {
+      notify(tr('已导入 {0} 张图片', (images.length)));
+    }
   };
 
   // 用 hash 做最小路由：关于页能被直接链接、刷新后也停在原处，
@@ -381,18 +405,45 @@ export default function App() {
               ?
             </button>
           )}
-          <button className="btn primary sm" onClick={() => setShowExport(true)}>{tr('导出 GIF · Ctrl+E')}</button>
+          <button className="btn primary sm appbar-primary" onClick={() => setShowExport(true)}>{tr('导出 GIF · Ctrl+E')}</button>
         </div>
       </header>
 
       {simple && <StepsBar />}
 
       {/* 窄屏提示：手机上三栏工作台放不下，直接看会以为界面坏了。
-          样式表里同时把顶栏和工作区改成可横向滚动，至少保证每个按钮都够得到 */}
-      <div className="narrow-note">{tr('工作台需要较宽的屏幕，建议用电脑浏览器打开；也可以左右滑动使用全部功能')}</div>
+          900px 以下改成「内容 / 画布 / 属性」三块切换，这里只说清怎么用 */}
+      <div className="narrow-note">
+        {tr('手机上用下面的「内容 / 画布 / 属性」切换面板；精细调整建议用电脑浏览器')}
+      </div>
 
-      <main className="workspace">
-        <LeftPanel simple={simple} onImport={() => setShowImport(true)} onTemplates={() => setShowTemplates(true)} />
+      <div className="mobile-tabs" role="tablist" aria-label={tr('工作台面板')}>
+        {(
+          [
+            { id: 'content', label: '内容' },
+            { id: 'canvas', label: '画布' },
+            { id: 'props', label: '属性' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={mobileTab === t.id}
+            className={`mobile-tab ${mobileTab === t.id ? 'on' : ''}`}
+            onClick={() => setMobileTab(t.id)}
+          >
+            {tr(t.label)}
+          </button>
+        ))}
+      </div>
+
+      <main className={`workspace mobile-${mobileTab}`}>
+        <LeftPanel
+          simple={simple}
+          onImport={() => setShowImport(true)}
+          onTemplates={() => setShowTemplates(true)}
+          onNotify={notify}
+        />
         <div className="center-col">
           <Stage
             onDropFiles={handleDrop}

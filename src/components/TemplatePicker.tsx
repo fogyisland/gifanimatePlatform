@@ -2,6 +2,7 @@ import { TEMPLATES } from '../lib/templates';
 import { useEditor } from '../store/editor';
 import { getPreset } from '../lib/presets';
 import type { Scene } from '../lib/types';
+import Modal from './Modal';
 import { tr } from '../lib/i18n';
 
 export default function TemplatePicker({ onClose }: { onClose: () => void }) {
@@ -36,45 +37,38 @@ export default function TemplatePicker({ onClose }: { onClose: () => void }) {
   const canSticker = preset.transparent;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal template-modal" onClick={(e) => e.stopPropagation()}>
-        <header className="modal-head">
-          <div>
-            <div className="modal-title">{tr('选择模板')}</div>
-            <div className="hint">{tr('模板会用当前画布尺寸重建图层，动画关键帧已预设好，可直接微调')}</div>
-          </div>
-          <button className="btn ghost icon" onClick={onClose}>
-            ×
-          </button>
-        </header>
-
-        <div className="template-body">
-          {TEMPLATES.map((t) => {
-            const mismatch = t.presetId !== presetId;
-            const blocked = t.category === '表情' && !canSticker;
-            return (
-              <button
-                key={t.id}
-                className={`template-card ${blocked ? 'dim' : ''}`}
-                onClick={() => apply(t.id)}
-              >
-                <div className="template-thumb">
-                  <TemplatePreview templateId={t.id} />
+    <Modal
+      title={tr('选择模板')}
+      hint={tr('模板会用当前画布尺寸重建图层，动画关键帧已预设好，可直接微调')}
+      className="template-modal"
+      onClose={onClose}
+    >
+      <div className="template-body">
+        {TEMPLATES.map((t) => {
+          const mismatch = t.presetId !== presetId;
+          const blocked = t.category === '表情' && !canSticker;
+          return (
+            <button
+              key={t.id}
+              className={`template-card ${blocked ? 'dim' : ''}`}
+              onClick={() => apply(t.id)}
+            >
+              <div className="template-thumb">
+                <TemplatePreview templateId={t.id} />
+              </div>
+              <div className="template-meta">
+                <div className="template-name">{tr(t.name)}</div>
+                <div className="row" style={{ gap: 4, marginTop: 3 }}>
+                  <span className="tag">{tr(t.category)}</span>
+                  {mismatch && <span className="tag warn">{tr('换预设')}</span>}
+                  {blocked && <span className="tag bad">{tr('需透明底')}</span>}
                 </div>
-                <div className="template-meta">
-                  <div className="template-name">{tr(t.name)}</div>
-                  <div className="row" style={{ gap: 4, marginTop: 3 }}>
-                    <span className="tag">{tr(t.category)}</span>
-                    {mismatch && <span className="tag warn">{tr('换预设')}</span>}
-                    {blocked && <span className="tag bad">{tr('需透明底')}</span>}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+              </div>
+            </button>
+          );
+        })}
       </div>
-    </div>
+    </Modal>
   );
 }
 

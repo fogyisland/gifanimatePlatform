@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '../store/editor';
 import { fixed, tidy } from '../lib/format';
 import { tr } from '../lib/i18n';
+import { isOverlayOpen } from '../lib/overlay';
 
 export default function Timeline({ simple = false }: { simple?: boolean }) {
   const scene = useEditor((s) => s.scene);
@@ -45,6 +46,8 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      // 弹窗打开时时间轴快捷键全部让路：导出面板里按空格不该让背后开始播放
+      if (isOverlayOpen()) return;
       // 焦点在按钮/链接上时，空格是「激活这个控件」，不能拿去播放/暂停。
       // 不排除的话，键盘用户 Tab 到任何按钮按空格都只会让动画开始播，
       // 按钮永远点不中（WCAG 2.1.1）。

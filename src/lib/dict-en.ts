@@ -781,4 +781,23 @@ export const EN: Record<string, string> = {
     'Set by the platform preset on the left — switch presets to change size and frame rate.',
   '输出尺寸与画布（{0}×{1}）不一致：内容会等比缩放后居中，四周留边。':
     'Output size differs from the canvas ({0}×{1}): content is scaled to fit and centered, leaving borders.',
+
+  /* ---------------- 弹窗 / 取消编码 / 手机布局 ---------------- */
+  '关闭弹窗': 'Close dialog',
+  '取消编码': 'Cancel encoding',
+  '第 {0}/{1} 轮': 'Pass {0}/{1}',
+  '工作台面板': 'Studio panels',
+  '属性': 'Properties',
+  '手机上用下面的「内容 / 画布 / 属性」切换面板；精细调整建议用电脑浏览器':
+    'Use Content / Canvas / Properties below to switch panels on a phone; a desktop browser is better for fine-tuning',
+  'PNG / JPG / WebP / AVIF / BMP；动图请用「导入素材」':
+    'PNG / JPG / WebP / AVIF / BMP; use "Import media" for animations',
+  'GIF 动图请用「导入素材」，那里才能逐帧保留动画':
+    'Use "Import media" for GIFs — that is the only path that keeps every frame',
+  '已导入 {0} 张，{1} 张读取失败：{2}': 'Imported {0}, {1} could not be read: {2}',
+  '{0} 张图片读取失败：{1}': '{0} images could not be read: {1}',
+  '素材 {0}s 比当前画布 {1}s 长，导入后画布时长会延长到 {2}s，才能完整播完。':
+    'The media is {0}s, longer than the current canvas ({1}s); the canvas will extend to {2}s so it can play in full.',
+  '素材 {0}s，画布时长保持 {1}s；素材会循环播放，不会被截断。':
+    'The media is {0}s; the canvas stays at {1}s and the media loops instead of being cut off.',
 };

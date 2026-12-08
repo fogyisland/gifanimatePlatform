@@ -6,11 +6,13 @@ import {
   encodeToTargetSize,
   checkFrameBudget,
   planFrameCount,
+  isEncodeAbortError,
   type EncoderPreset,
 } from '../lib/encoder';
 import type { ColorReport } from '../lib/types';
 import { formatBytes } from '../lib/assets';
 import Field from './Field';
+import Modal from './Modal';
 import { tidy } from '../lib/format';
 import { tr } from '../lib/i18n';
 
@@ -65,12 +67,23 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
   const [outH, setOutH] = useState(() => useEditor.getState().scene.height);
   const [fps, setFps] = useState(() => useEditor.getState().scene.fps);
   const [phase, setPhase] = useState<Phase>('idle');
-  const [progress, setProgress] = useState({ phase: '', p: 0 });
+  const [progress, setProgress] = useState<{
+    phase: string;
+    p: number;
+    attempt?: number;
+    maxAttempts?: number;
+  }>({ phase: '', p: 0 });
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState('');
   const previewRef = useRef<HTMLImageElement>(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [elapsed, setElapsed] = useState(0);
+  /** 当前这次编码的取消句柄；关闭面板 / 点取消都要真的把后台停掉 */
+  const abortRef = useRef<AbortController | null>(null);
+
+  // 面板被关掉时（包括编码中直接点遮罩）立刻终止 Worker。
+  // 之前关掉面板后编码还在后台跑几十秒，重新打开再编码会排在旧任务后面。
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   // 编码计时：让用户看到页面还在动，而不是对着卡住的进度条发呆
   useEffect(() => {
@@ -92,11 +105,19 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
   }, [presetId, preset.maxBytes]);
 
   const run = async () => {
+    // 如果上一次还没结束（例如体积自适应正在跑），先停掉，避免两轮并行抢 Worker
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+
     setPhase('running');
     setError('');
     setResult(null);
     setProgress({ phase: tr('准备'), p: 0 });
     setPreviewUrl('');
+
+    const report = (ph: string, p: number, meta?: { attempt?: number; maxAttempts?: number }) =>
+      setProgress({ phase: ph, p, attempt: meta?.attempt, maxAttempts: meta?.maxAttempts });
 
     try {
       const { assetStore } = await import('../store/editor');
@@ -111,11 +132,15 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
         outWidth: outW,
         outHeight: outH,
         fps,
+        signal: ac.signal,
       };
 
       const res = autoFit && preset.maxBytes > 0
-        ? await encodeToTargetSize(base, preset.maxBytes, (ph, p) => setProgress({ phase: ph, p }))
-        : await encodeGif({ ...base, onProgress: (ph, p) => setProgress({ phase: ph, p }) });
+        ? await encodeToTargetSize(base, preset.maxBytes, report)
+        : await encodeGif({ ...base, onProgress: report });
+
+      // 旧的一轮被新的一轮取代时，别再把它迟到的结果写进界面
+      if (abortRef.current !== ac) return;
 
       const blob = new Blob([res.bytes.slice().buffer as ArrayBuffer], { type: 'image/gif' });
       const url = URL.createObjectURL(blob);
@@ -135,9 +160,36 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
       });
       setPhase('done');
     } catch (e) {
+      // 用户主动取消不是错误：安静回到可再次编码的状态，不弹红框
+      if (isEncodeAbortError(e) || ac.signal.aborted) {
+        if (abortRef.current === ac) {
+          setPhase('idle');
+          setProgress({ phase: '', p: 0 });
+          setElapsed(0);
+        }
+        return;
+      }
+      if (abortRef.current !== ac) return;
       setError(e instanceof Error ? e.message : String(e));
       setPhase('error');
+    } finally {
+      if (abortRef.current === ac) abortRef.current = null;
     }
+  };
+
+  const cancel = () => {
+    const ac = abortRef.current;
+    abortRef.current = null;
+    ac?.abort();
+    setPhase('idle');
+    setProgress({ phase: '', p: 0 });
+    setElapsed(0);
+  };
+
+  /** 编码中关闭弹窗 = 取消编码（但不关面板，用户可以直接改参数重来） */
+  const handleClose = () => {
+    if (phase === 'running') cancel();
+    else onClose();
   };
 
   const download = () => {
@@ -173,22 +225,20 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
   const visibleLayers = scene.layers.filter((l) => l.visible).length;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal export-modal" onClick={(e) => e.stopPropagation()}>
-        <header className="modal-head">
-          <div>
-            <div className="modal-title">{tr('导出 GIF')}</div>
-            <div className="hint">
-              {tr(preset.label)} {tr('· 目标')} {outW}×{outH} · {fps}fps ·{' '}
-              {preset.maxBytes > 0 ? tr('上限 {0}', (formatBytes(preset.maxBytes))) : tr('不限制体积')}
-            </div>
-          </div>
-          <button className="btn ghost icon" onClick={onClose}>
-            ×
-          </button>
-        </header>
-
-        <div className="export-body">
+    <Modal
+      title={tr('导出 GIF')}
+      hint={
+        <>
+          {tr(preset.label)} {tr('· 目标')} {outW}×{outH} · {fps}fps ·{' '}
+          {preset.maxBytes > 0 ? tr('上限 {0}', (formatBytes(preset.maxBytes))) : tr('不限制体积')}
+        </>
+      }
+      className="export-modal"
+      onClose={handleClose}
+      closeLabel={phase === 'running' ? tr('取消编码') : tr('关闭弹窗')}
+      closeText={phase === 'running' ? tr('取消编码') : undefined}
+    >
+      <div className="export-body">
           <div className="export-settings">
             <div className="panel-title" id="encoder-label">{tr('编码器')}</div>
             <div className="encoder-list" role="radiogroup" aria-labelledby="encoder-label">
@@ -313,7 +363,9 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
             >
               {phase === 'running' ? (
                 <>
-                  <span className="spin">◌</span> {progress.phase} {(progress.p * 100).toFixed(0)}%
+                  <span className="spin">◌</span>{' '}
+                  {progress.attempt ? `${tr('第 {0}/{1} 轮', (progress.attempt), (progress.maxAttempts ?? 7))} · ` : ''}
+                  {progress.phase} {(progress.p * 100).toFixed(0)}%
                 </>
               ) : visibleLayers === 0 ? (
                 tr('画布还没有内容 · 先加点东西')
@@ -325,9 +377,16 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
             </button>
 
             {phase === 'running' && (
-              <div className="progress-bar">
-                <div className="progress-fill" style={{ width: `${progress.p * 100}%` }} />
-              </div>
+              <>
+                <div className="progress-bar">
+                  <div className="progress-fill" style={{ width: `${progress.p * 100}%` }} />
+                </div>
+                {/* 编码中给一个明确的出口：之前只能关掉整个面板，
+                    关掉后后台还在继续算，用户不知道到底停没停 */}
+                <button className="btn sm" style={{ width: '100%', marginTop: 8 }} onClick={cancel}>
+                  {tr('取消编码')}
+                </button>
+              </>
             )}
 
             {error && (
@@ -391,9 +450,15 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
                   ◌
                 </span>
                 <div className="hint" style={{ marginTop: 8 }}>
+                  {progress.attempt
+                    ? `${tr('第 {0}/{1} 轮', (progress.attempt), (progress.maxAttempts ?? 7))} · `
+                    : ''}
                   {tr(progress.phase)}… {(progress.p * 100).toFixed(0)}%
                   {elapsed > 0 && <span style={{ opacity: 0.6 }}> {tr('· 已用')} {elapsed.toFixed(1)}s</span>}
                 </div>
+                <button className="btn sm" style={{ marginTop: 10 }} onClick={cancel}>
+                  {tr('取消编码')}
+                </button>
                 {progress.phase === '编码' && (
                   <div className="hint" style={{ marginTop: 4, opacity: 0.75, maxWidth: 260 }}>{tr('gifski 正在为整段动画挑最优调色板，这一步不返回进度，但一直在跑')}</div>
                 )}
@@ -544,8 +609,7 @@ export default function ExportPanel({ onClose }: { onClose: () => void }) {
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

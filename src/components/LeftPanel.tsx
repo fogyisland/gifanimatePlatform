@@ -3,6 +3,7 @@ import { useEditor, assetStore, uid } from '../store/editor';
 import { PRESETS } from '../lib/presets';
 import type { ImageLayer, Layer } from '../lib/types';
 import { loadImageAsset } from '../lib/assets';
+import { isImageFile } from '../lib/importMedia';
 import { STICKERS, STICKER_GROUPS, stickerThumb } from '../lib/stickers';
 import { makeShapeLayer, makeStickerLayer, makeTextLayer } from '../lib/layerFactory';
 import { tr } from '../lib/i18n';
@@ -13,11 +14,14 @@ export default function LeftPanel({
   simple = false,
   onImport,
   onTemplates,
+  onNotify,
 }: {
   /** 简单版：只留「加内容 + 图层」，去掉形状、素材库、清空画布和图层排序 */
   simple?: boolean;
   onImport: () => void;
   onTemplates: () => void;
+  /** 图片读取失败 / 选了动图时给用户一句明确的交代 */
+  onNotify?: (msg: string) => void;
 }) {
   const presetId = useEditor((s) => s.presetId);
   const setPreset = useEditor((s) => s.setPreset);
@@ -67,26 +71,53 @@ export default function LeftPanel({
   const addImage = async () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*';
+    // 不收 GIF：静态图片走这里，动图有专门的「导入素材」通道（会逐帧解码）。
+    // accept 里写 image/* 时用户选到 GIF，浏览器会把首帧当静态图塞进来，
+    // 用户以为动图导入成功，导出后才发现只剩一张。
+    input.accept = 'image/png,image/jpeg,image/webp,image/avif,image/bmp';
     input.multiple = true;
     input.onchange = async () => {
       if (!input.files) return;
-      for (const file of Array.from(input.files)) {
-        const asset = await loadImageAsset(file);
-        const layer: ImageLayer = {
-          id: uid('layer'),
-          name: asset.name,
-          type: 'image',
-          visible: true,
-          keyframes: [],
-          base: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
-          assetId: asset.id,
-          width: Math.round(scene.width * 0.7),
-          fit: 'contain',
-          radius: 0,
-        };
-        addLayer(layer);
+      const picked = Array.from(input.files);
+      const images = picked.filter(isImageFile);
+      const gifs = picked.filter((f) => !isImageFile(f) && (f.type === 'image/gif' || /\.gif$/i.test(f.name)));
+      const failed: string[] = [];
+
+      for (const file of images) {
+        try {
+          const asset = await loadImageAsset(file);
+          // 之前漏了 registerAsset：图层引用了 assetId，但素材表里没有，
+          // 画布上就是一块空白，而且素材库也不显示。加载成功必须登记。
+          useEditor.getState().registerAsset(asset);
+          const layer: ImageLayer = {
+            id: uid('layer'),
+            name: asset.name,
+            type: 'image',
+            visible: true,
+            keyframes: [],
+            base: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
+            assetId: asset.id,
+            width: Math.round(scene.width * 0.7),
+            fit: 'contain',
+            radius: 0,
+          };
+          addLayer(layer);
+        } catch {
+          failed.push(file.name);
+        }
       }
+
+      const parts: string[] = [];
+      if (images.length - failed.length > 0) {
+        parts.push(tr('已导入 {0} 张图片', (images.length - failed.length)));
+      }
+      if (failed.length) {
+        parts.push(tr('{0} 张读取失败：{1}', (failed.length), failed.slice(0, 2).join('、')));
+      }
+      if (gifs.length) {
+        parts.push(tr('GIF 动图请用「导入素材」，那里才能逐帧保留动画'));
+      }
+      if (parts.length) onNotify?.(parts.join('；'));
     };
     input.click();
   };
@@ -162,7 +193,7 @@ export default function LeftPanel({
           <div className="add-grid">
             <button className="add-btn" onClick={addText}>
               <span className="add-icon">T</span>{tr('文字')}</button>
-            <button className="add-btn" onClick={addImage}>
+            <button className="add-btn" onClick={addImage} title={tr('PNG / JPG / WebP / AVIF / BMP；动图请用「导入素材」')}>
               <span className="add-icon">▣</span>{tr('图片')}</button>
             {/* 简单版只留四个入口：文字、图片、模板、导入。形状属于「要精确控制版面」的需求，
                 留给专业版；这里少三个按钮，新用户第一眼看到的东西少一半 */}
