@@ -600,8 +600,13 @@ input[type='range']::-moz-range-thumb {
   .workspace > .right-panel {
     display: none;
     width: 100%;
+    max-width: none;
     border: none;
     padding: 14px;
+  }
+  /* 手机上是一块一块整屏切换，没有并列的三栏，拖宽没有意义 */
+  .col-resizer {
+    display: none;
   }
   .workspace > .center-col {
     display: none;
@@ -698,16 +703,86 @@ input[type='range']::-moz-range-thumb {
 }
 
 .left-panel {
-  width: 232px;
+  /* 左栏放的是「加内容」九宫格 + 图层列表，宽度需求基本固定 */
+  width: clamp(232px, 15vw, 256px);
   flex: none;
   border-right: 1px solid var(--line-soft);
   gap: 0;
 }
 
 .right-panel {
-  width: 268px;
+  /* 右栏要装两列数字框、滑块、动画预设按钮组和调色板。
+     原来固定 268px：标签经常折行、「放大进入 / 缩小消失」被挤成两行，
+     四个预设按钮各只有 55px 宽，看起来整块被压扁。给到 300–344px。
+     拖过分隔条后改用 --right-w（由 App.tsx 写到 .workspace 上）。 */
+  width: var(--right-w, clamp(300px, 20vw, 344px));
+  /* 上限和拖拽时的 clamp 保持一致：窗口变窄时右栏跟着收，不会把画布挤没 */
+  max-width: 50vw;
   flex: none;
   border-left: 1px solid var(--line-soft);
+  padding: 14px;
+}
+
+/* 画布与属性面板之间的拖拽条。视觉上只有 2px 线，热区给到 9px，
+   否则鼠标要很准才能抓住 */
+.col-resizer {
+  flex: none;
+  width: 9px;
+  margin-left: -9px;
+  position: relative;
+  z-index: 6;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+.col-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.12s;
+}
+.col-resizer:hover::after,
+body.resizing-cols .col-resizer::after {
+  background: var(--accent);
+}
+/* 键盘聚焦时不要画满屏的长条（太抢眼）：在中段给一段 2×56 的蓝色把柄 */
+.col-resizer:focus-visible {
+  outline: none;
+}
+.col-resizer:focus-visible::after {
+  top: 50%;
+  bottom: auto;
+  height: 56px;
+  transform: translateY(-50%);
+  background: var(--accent);
+}
+/* 拖拽期间别让指针变成文本选择，也别让画布上的 hover 抢事件 */
+body.resizing-cols {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* 右栏是「密集表单」：把节奏放大一点，避免一行接一行像被压在一起 */
+.right-panel .panel-title {
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.right-panel .row {
+  gap: 10px;
+}
+.right-panel .divider {
+  margin: 14px 0;
+}
+.right-panel .field > label {
+  font-size: 11.5px;
+}
+.right-panel > .hint {
+  font-size: 11.5px;
 }
 
 .panel-title {
@@ -2161,20 +2236,22 @@ input[type='range']::-moz-range-thumb {
 
 .motion-grid {
   display: grid;
+  /* 右栏 300–344px 时每格约 68px，11px 的「放大进入」正好一行放得下。
+     之前右栏只有 268px、字号 9.5px，四列每格 55px，四字标签必然折行 */
   grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+  gap: 5px;
 }
 
 .motion-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  padding: 6px 2px;
+  gap: 2px;
+  padding: 8px 4px;
   border-radius: 6px;
   background: var(--bg-3);
   border: 1px solid var(--line-soft);
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--text-dim);
   transition: 0.13s;
 }
@@ -2186,7 +2263,7 @@ input[type='range']::-moz-range-thumb {
 }
 
 .motion-icon {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.2;
   color: var(--accent-2);
 }

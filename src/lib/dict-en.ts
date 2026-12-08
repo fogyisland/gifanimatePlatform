@@ -792,6 +792,8 @@ export const EN: Record<string, string> = {
     'Use Content / Canvas / Properties below to switch panels on a phone; a desktop browser is better for fine-tuning',
   'PNG / JPG / WebP / AVIF / BMP；动图请用「导入素材」':
     'PNG / JPG / WebP / AVIF / BMP; use "Import media" for animations',
+  '调整属性面板宽度': 'Resize the properties panel',
+  '左右拖动调整宽度，双击恢复默认': 'Drag to resize, double-click to reset',
   'GIF 动图请用「导入素材」，那里才能逐帧保留动画':
     'Use "Import media" for GIFs — that is the only path that keeps every frame',
   '已导入 {0} 张，{1} 张读取失败：{2}': 'Imported {0}, {1} could not be read: {2}',

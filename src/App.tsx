@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import Stage from './components/Stage';
 import LeftPanel from './components/LeftPanel';
 import RightPanel from './components/RightPanel';
@@ -20,6 +26,11 @@ import LangToggle from './components/LangToggle';
 import ModeToggle from './components/ModeToggle';
 import StepsBar from './components/StepsBar';
 
+/** 属性面板可拖宽：默认交给样式表（clamp），拖过之后记住用户的选择 */
+const RIGHT_W_KEY = 'colortrue.rightWidth';
+const RIGHT_W_MIN = 260;
+const RIGHT_W_MAX = 560;
+
 export default function App() {
   const [view, setView] = useState<'landing' | 'editor' | 'about'>('landing');
   const [showExport, setShowExport] = useState(false);
@@ -31,6 +42,16 @@ export default function App() {
   const [mobileTab, setMobileTab] = useState<'content' | 'canvas' | 'props'>(() =>
     useEditor.getState().scene.layers.length ? 'canvas' : 'content'
   );
+  /** 属性面板宽度：0 表示用样式表里的默认值（clamp 300–344px） */
+  const [rightWidth, setRightWidth] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem(RIGHT_W_KEY));
+      return Number.isFinite(v) && v >= RIGHT_W_MIN ? Math.min(RIGHT_W_MAX, v) : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const resizeRef = useRef<{ x: number; w: number } | null>(null);
   const [toast, setToast] = useState('');
   const [hasLocal, setHasLocal] = useState(false);
   /** 本地存档的摘要，给首页「继续上次工程」用；避免每次渲染都解析一遍存档 */
@@ -49,6 +70,54 @@ export default function App() {
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 2600);
+  };
+
+  /* ---------- 属性面板宽度拖拽 ---------- */
+  const clampRightWidth = (w: number) =>
+    Math.round(Math.max(RIGHT_W_MIN, Math.min(Math.min(RIGHT_W_MAX, window.innerWidth * 0.5), w)));
+
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const panel = document.querySelector('.right-panel');
+    const w = panel ? panel.getBoundingClientRect().width : 300;
+    resizeRef.current = { x: e.clientX, w };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing-cols');
+  };
+
+  const moveResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const st = resizeRef.current;
+    if (!st) return;
+    // 往左拖 = 变宽
+    setRightWidth(clampRightWidth(st.w + (st.x - e.clientX)));
+  };
+
+  const endResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizeRef.current) return;
+    resizeRef.current = null;
+    document.body.classList.remove('resizing-cols');
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* 指针已经释放也没关系 */
+    }
+    const panel = document.querySelector('.right-panel');
+    if (panel) {
+      try {
+        localStorage.setItem(RIGHT_W_KEY, String(Math.round(panel.getBoundingClientRect().width)));
+      } catch {
+        /* 隐私模式写不进去：本次会话内仍然生效 */
+      }
+    }
+  };
+
+  /** 双击 / 按 Home 恢复默认宽度 */
+  const resetRightWidth = () => {
+    setRightWidth(0);
+    try {
+      localStorage.removeItem(RIGHT_W_KEY);
+    } catch {
+      /* 同上 */
+    }
   };
 
   useEffect(() => {
@@ -437,7 +506,10 @@ export default function App() {
         ))}
       </div>
 
-      <main className={`workspace mobile-${mobileTab}`}>
+      <main
+        className={`workspace mobile-${mobileTab}`}
+        style={rightWidth ? ({ '--right-w': `${rightWidth}px` } as CSSProperties) : undefined}
+      >
         <LeftPanel
           simple={simple}
           onImport={() => setShowImport(true)}
@@ -452,6 +524,38 @@ export default function App() {
           />
           <Timeline simple={simple} />
         </div>
+        {/* 属性面板宽窄可以拖：表单密、屏幕小的时候由用户自己决定给多少宽度，
+            而不是写死在样式表里让所有人一起挤 */}
+        <div
+          className="col-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={tr('调整属性面板宽度')}
+          aria-valuemin={RIGHT_W_MIN}
+          aria-valuemax={RIGHT_W_MAX}
+          aria-valuenow={rightWidth || undefined}
+          tabIndex={0}
+          title={tr('左右拖动调整宽度，双击恢复默认')}
+          onPointerDown={startResize}
+          onPointerMove={moveResize}
+          onPointerUp={endResize}
+          onPointerCancel={endResize}
+          onDoubleClick={resetRightWidth}
+          onKeyDown={(e) => {
+            const panel = document.querySelector('.right-panel');
+            const w = panel ? panel.getBoundingClientRect().width : 300;
+            if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              setRightWidth(clampRightWidth(w + 24));
+            } else if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              setRightWidth(clampRightWidth(w - 24));
+            } else if (e.key === 'Home') {
+              e.preventDefault();
+              resetRightWidth();
+            }
+          }}
+        />
         <RightPanel simple={simple} />
       </main>
 

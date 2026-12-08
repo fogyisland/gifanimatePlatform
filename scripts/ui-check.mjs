@@ -245,6 +245,50 @@ const secs = String(trans).split(',').map((s) => parseFloat(s));
 say(`  prefers-reduced-motion 下 transition：${trans} ${secs.every((n) => !Number.isFinite(n) || n <= 0.01) ? '✅' : '❌'}`);
 await page.emulateMedia({ reducedMotion: 'no-preference' });
 
+/* ============ 8. 属性面板可拖宽 ============ */
+say('');
+say('===== 8. 属性面板宽度可拖、可记住、有上限 =====');
+const panelW = () =>
+  page.locator('.right-panel').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+const w0 = await panelW();
+say(`  默认宽度：${w0}px ${w0 >= 300 ? '✅ 不再是 268px 的挤压宽度' : '❌'}`);
+
+const handle = await page.locator('.col-resizer').boundingBox();
+say(`  拖拽条热区：${handle ? `${Math.round(handle.width)}×${Math.round(handle.height)}` : '(无)'} ${handle && handle.width >= 6 ? '✅' : '❌'}`);
+await page.mouse.move(handle.x + handle.width / 2, handle.y + 200);
+await page.mouse.down();
+await page.mouse.move(handle.x + handle.width / 2 - 60, handle.y + 200, { steps: 6 });
+await page.mouse.up();
+await wait(200);
+const w1 = await panelW();
+say(`  向左拖 60px：${w0} → ${w1}px ${w1 > w0 + 40 ? '✅ 变宽' : '❌'}`);
+
+await page.reload({ waitUntil: 'networkidle' });
+await wait(600);
+const w2 = await panelW();
+say(`  刷新后保持：${w2}px ${Math.abs(w2 - w1) <= 2 ? '✅' : '❌'}`);
+
+await page.locator('.col-resizer').dblclick();
+await wait(200);
+const w3 = await panelW();
+say(`  双击恢复默认：${w3}px ${Math.abs(w3 - w0) <= 2 ? '✅' : '❌'}`);
+
+// 极端拖拽不能把画布挤没
+const h2 = await page.locator('.col-resizer').boundingBox();
+await page.mouse.move(h2.x + h2.width / 2, h2.y + 200);
+await page.mouse.down();
+await page.mouse.move(120, h2.y + 200, { steps: 8 });
+await page.mouse.up();
+await wait(200);
+const extreme = await page.evaluate(() => ({
+  right: Math.round(document.querySelector('.right-panel').getBoundingClientRect().width),
+  center: Math.round(document.querySelector('.center-col').getBoundingClientRect().width),
+}));
+say(`  拖到最左：右栏 ${extreme.right}px / 画布 ${extreme.center}px ${extreme.center > 320 ? '✅ 画布仍可用' : '❌ 画布被挤没'}`);
+await page.locator('.col-resizer').click();
+await page.keyboard.press('Home');
+await wait(200);
+
 say('');
 say('错误: ' + (errs.length ? errs.join(' | ') : '无'));
 await browser.close();
