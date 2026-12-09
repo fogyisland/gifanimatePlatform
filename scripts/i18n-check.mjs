@@ -157,6 +157,18 @@ const qr = await page.evaluate(() => {
 });
 check('收款码图片已加载', qr && qr.ok ? [] : [{ text: '收款码未加载' }], qr ? `naturalWidth=${qr.w}` : '未找到');
 
+/* ---------- 使用手册页（独立整页，16 节） ---------- */
+// 手册是整站文案最密集的一页（6 张表、13 个步骤、12 条快捷键），
+// 词条漏一条就是整段中文留在英文界面里，必须单独扫。
+await page.goto('http://localhost:3000/#help', { waitUntil: 'networkidle' });
+await page.waitForTimeout(800);
+hits = filter(await scan());
+check('英文 · 使用手册页', hits);
+if (hits.length) report.push(detail(hits));
+const helpSections = await page.evaluate(() => document.querySelectorAll('.help-sec').length);
+check('手册节数', helpSections >= 16 ? [] : [{ text: `只有 ${helpSections} 节` }], `${helpSections} 节`);
+await page.screenshot({ path: join(shots, '3b-help-en.png'), fullPage: false });
+
 /* ---------- 语言持久化 ---------- */
 await page.reload({ waitUntil: 'networkidle' });
 const afterReload = await page.title();

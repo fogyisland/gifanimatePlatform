@@ -116,11 +116,13 @@ function demoFrames(): { naive: ImageData; good: ImageData }[] {
 export default function Landing({
   onEnter,
   onAbout,
+  onHelp,
   savedInfo,
   onResume,
 }: {
   onEnter: () => void;
   onAbout: () => void;
+  onHelp: () => void;
   /** 本地存档摘要（有才显示「继续上次工程」） */
   savedInfo?: { layers: number; dropped: number } | null;
   onResume?: () => void;
@@ -168,6 +170,7 @@ export default function Landing({
           <a href="#why" className="nav-link">{tr('问题成因')}</a>
           <a href="#how" className="nav-link">{tr('技术方案')}</a>
           <a href="#platforms" className="nav-link">{tr('平台规范')}</a>
+          <button className="nav-link as-btn" onClick={onHelp}>{tr('使用手册')}</button>
           <button className="nav-link as-btn" onClick={onAbout}>{tr('关于项目')}</button>
           <button className="btn primary" onClick={onEnter}>{tr('进入工作台')}</button>
         </div>

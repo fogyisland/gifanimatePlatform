@@ -26,6 +26,12 @@ function layerIcon(l: Layer): string {
 /** 轨道行高：关键帧和该层「有动画的时间段」都要看得清 */
 const ROW_H = 26;
 
+/** 时间轴面板高度：默认按内容自适应；拖过之后记住用户的选择 */
+const TL_H_KEY = 'colortrue.timelineHeight';
+const TL_H_MAX = 460;
+/** 画布至少要留下的高度：时间轴再高也不能把画布挤没 */
+const CANVAS_MIN = 240;
+
 export default function Timeline({ simple = false }: { simple?: boolean }) {
   const scene = useEditor((s) => s.scene);
   const time = useEditor((s) => s.time);
@@ -55,6 +61,94 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
       return !v;
     });
   };
+
+  /* ---------- 时间轴高度可拖 ---------- */
+  // 0 = 跟随内容自适应（各行撑多高就多高，最多 130px）
+  const [tlH, setTlH] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem(TL_H_KEY));
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const tlDrag = useRef<{ y: number; h: number } | null>(null);
+  /**
+   * 面板基础高度（不含轨道区）：这个块自己 1px 上边框 + 上下内边距 8 + 10、
+   * 控制条 28、间距 6、轨道内上留白 18、进度条上间距 5、进度条 28 = 104。
+   * 少算一像素，轨道区就会被 flex 缩掉一像素，最后一行的下沿被裁。
+   */
+  const tlBaseH = 104;
+  /** 轨道区与进度条之间的间距，和样式表里的 --row-gap 一致 */
+  const ROWS_GAP = 5;
+  const autoRowH = Math.min(130, Math.max(ROW_H, scene.layers.length * ROW_H));
+
+  /** 上限随窗口高度走：时间轴再高也不能把画布挤没 */
+  const clampTlH = (h: number) => {
+    const win = typeof window !== 'undefined' ? window.innerHeight : 800;
+    // 最小高度：基础高度 + 一行轨道（含间距），再小就连一行都放不下
+    const min = tlBaseH + ROWS_GAP + ROW_H;
+    const max = Math.max(min, Math.min(TL_H_MAX, win - CANVAS_MIN));
+    return Math.round(Math.max(min, Math.min(max, h)));
+  };
+
+  const startTlResize = (e: React.PointerEvent) => {
+    const panel = e.currentTarget.parentElement;
+    if (!panel) return;
+    tlDrag.current = { y: e.clientY, h: panel.getBoundingClientRect().height };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing-rows');
+    // 拖着变高却看不到轨道，等于白拖：没展开就先展开
+    if (!simple && !rowsOpen) {
+      setRowsOpen(true);
+      localStorage.setItem('colortrue.timelineRows', '1');
+    }
+  };
+
+  const moveTlResize = (e: React.PointerEvent) => {
+    const st = tlDrag.current;
+    if (!st) return;
+    // 往上拖 = 变高
+    setTlH(clampTlH(st.h + (st.y - e.clientY)));
+  };
+
+  const endTlResize = (e: React.PointerEvent) => {
+    if (!tlDrag.current) return;
+    tlDrag.current = null;
+    document.body.classList.remove('resizing-rows');
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* 指针已释放 */
+    }
+    const panel = e.currentTarget.parentElement;
+    if (panel) {
+      const h = Math.round(panel.getBoundingClientRect().height);
+      try {
+        localStorage.setItem(TL_H_KEY, String(h));
+      } catch {
+        /* 隐私模式写不进去，本次会话内仍然生效 */
+      }
+    }
+  };
+
+  /** 双击 / Home 恢复自适应高度 */
+  const resetTlH = () => {
+    setTlH(0);
+    try {
+      localStorage.removeItem(TL_H_KEY);
+    } catch {
+      /* 同上 */
+    }
+  };
+
+  // 窗口变矮时把记住的高度收进上限内，否则时间轴会顶掉画布
+  useEffect(() => {
+    if (!tlH) return;
+    const onResize = () => setTlH((h) => (h ? clampTlH(h) : 0));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [tlH, simple]);
 
   // 刻度步长依赖可用宽度：手机上和电脑上格数不同，但都落在整帧边界
   const [trackW, setTrackW] = useState(900);
@@ -158,7 +252,15 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
     .sort((a, b) => Number(b.keyframes.length > 0) - Number(a.keyframes.length > 0));
   const selected = scene.layers.find((l) => l.id === selectedId) ?? null;
   const showRows = !simple && rowsOpen;
-  const rowAreaH = showRows ? Math.min(130, rows.length * ROW_H) : 0;
+  // 自动模式下轨道区最多 130px（再多就在内部滚动）；
+  // 用户手动拖高之后，轨道区跟着面板一起长高，能一次看到更多层。
+  // 拖高时面板高度 = 基础 + 间距 + 轨道区，三块都要从 tlH 里扣，
+  // 只扣基础高度的话轨道区会比自己该占的少 5px，最后一行又被裁掉。
+  const rowAreaH = showRows
+    ? tlH
+      ? tlH - tlBaseH - ROWS_GAP
+      : autoRowH
+    : 0;
   /** 拖动关键帧改时间：一次拖动只留一条撤销 */
   const dragKf = (e: React.PointerEvent, lid: string, index: number) => {
     e.stopPropagation();
@@ -188,9 +290,64 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
 
   return (
     <div
-      className={`timeline ${showRows ? 'tall' : ''} ${simple ? 'compact' : ''}`}
-      style={{ ['--row-area' as string]: `${rowAreaH}px` }}
+      className={`timeline ${showRows ? 'tall' : ''} ${simple ? 'compact' : ''} ${showRows && tlH ? 'sized' : ''}`}
+      style={
+        {
+          ['--row-area' as string]: `${rowAreaH}px`,
+          ['--row-gap' as string]: showRows ? `${ROWS_GAP}px` : '0px',
+          ...(showRows && tlH ? { height: `${tlH}px` } : {}),
+        } as React.CSSProperties
+      }
     >
+      {/* 上边缘的拖拽条：往上拖时间轴变高、画布变矮，往下拖反过来。
+          默认高度按内容自适应，拖过之后记住；双击恢复默认。
+          简单版没有图层轨道，拖高也没有内容可看，所以不显示。 */}
+      {!simple && (
+      <div
+        className="tl-resizer"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={tr('拖动调整时间轴高度')}
+        aria-valuemin={tlBaseH + ROWS_GAP + ROW_H}
+        aria-valuemax={clampTlH(Number.MAX_SAFE_INTEGER)}
+        aria-valuenow={tlH || undefined}
+        tabIndex={0}
+        title={tr('上下拖动调整时间轴高度，双击恢复默认')}
+        onPointerDown={startTlResize}
+        onPointerMove={moveTlResize}
+        onPointerUp={endTlResize}
+        onPointerCancel={endTlResize}
+        onDoubleClick={resetTlH}
+        onKeyDown={(e) => {
+          // 键盘也要能调：滑块角色要求方向键可用，而且改完同样要记住
+          const cur = tlH || tlBaseH + ROWS_GAP + rowAreaH;
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            const next = clampTlH(cur + 24);
+            setTlH(next);
+            try {
+              localStorage.setItem(TL_H_KEY, String(next));
+            } catch {
+              /* 隐私模式 */
+            }
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            const next = clampTlH(cur - 24);
+            setTlH(next);
+            try {
+              localStorage.setItem(TL_H_KEY, String(next));
+            } catch {
+              /* 同上 */
+            }
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            resetTlH();
+          }
+        }}
+      >
+        <span className="tl-resizer-grip" />
+      </div>
+      )}
       <div className="timeline-controls">
         <button
           className="btn primary icon"
@@ -305,7 +462,7 @@ export default function Timeline({ simple = false }: { simple?: boolean }) {
           </div>
 
           {showRows && (
-            <div className="track-rows" style={{ maxHeight: rowAreaH }}>
+            <div className="track-rows" style={{ height: rowAreaH }}>
               {rows.length === 0 && (
                 <div className="tl-empty">{tr('还没有图层：从左栏「添加内容」开始')}</div>
               )}

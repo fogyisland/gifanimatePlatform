@@ -474,11 +474,14 @@ if (await anim.count()) {
 const exportOk = await page.evaluate(() => !!document.querySelector('canvas'));
 say(`  画布渲染：${exportOk ? '正常 ✅' : '异常 ❌'}`);
 
-/* ============ 12. 时间轴：刻度可读、多轨、拖动关键帧 ============ */
+/* ============ 12. 时间轴：刻度可读、多轨、拖动关键帧、高度可拖 ============ */
 say('');
 say('===== 12. 时间轴 =====');
-// 清掉轨道折叠状态，按默认展开测
-await page.evaluate(() => localStorage.removeItem('colortrue.timelineRows'));
+// 清掉轨道折叠与高度记忆，按默认态测（Playwright 每次是新上下文，这里只是保险）
+await page.evaluate(() => {
+  localStorage.removeItem('colortrue.timelineRows');
+  localStorage.removeItem('colortrue.timelineHeight');
+});
 
 const tl0 = await page.evaluate(() => {
   const t = document.querySelector('.timeline');
@@ -494,9 +497,16 @@ const tl0 = await page.evaluate(() => {
     rows: document.querySelectorAll('.tl-row').length,
     scroll: rowsEl ? { sh: rowsEl.scrollHeight, ch: rowsEl.clientHeight } : null,
     canvasH: Math.round(document.querySelector('canvas')?.getBoundingClientRect().height ?? 0),
+    resizer: !!document.querySelector('.tl-resizer'),
   };
 });
-say(`  图层轨道：${tl0.rows} 行，时间轴 ${tl0.h}px ${tl0.rows > 0 && tl0.h > 104 ? '✅ 默认展开' : '❌'}`);
+// 默认高度 = 基础 104 + 轨道间距 5 + min(130, max(26, 层数*26))
+const expectAutoH = 104 + 5 + Math.min(130, Math.max(26, tl0.rows * 26));
+say(
+  `  图层轨道：${tl0.rows} 行，时间轴 ${tl0.h}px（自适应应为 104+5+${Math.min(130, Math.max(26, tl0.rows * 26))}=${expectAutoH}px）` +
+    ` ${tl0.rows > 0 && Math.abs(tl0.h - expectAutoH) <= 1 ? '✅ 默认展开且高度自适应' : '❌'}`
+);
+say(`  高度拖拽把手：${tl0.resizer ? '✅ 有' : '❌ 无（专业版必须有）'}`);
 say(
   `  轨道列与进度条同尺：轨道列 ${tl0.lane ? `${tl0.lane.l}px/${tl0.lane.w}px` : '(无)'} · 进度条 ${tl0.rail ? `${tl0.rail.l}px/${tl0.rail.w}px` : '(无)'} ` +
     `${tl0.lane && tl0.rail && Math.abs(tl0.lane.w - tl0.rail.w) <= 1 && Math.abs(tl0.lane.l - tl0.rail.l) <= 1 ? '✅' : '❌'}`
@@ -519,7 +529,12 @@ const align = await page.evaluate(() => {
 say(
   `  关键帧与刻度同尺：标记中心与播放头差 ${align.dHead}px ${Math.abs(align.dHead) <= 1.5 ? '✅' : '❌'}（0 刻度 x=${align.tickX}）`
 );
-void trackBox;say(`  行数多时内部滚动不挤画布：${tl0.scroll ? `${tl0.scroll.ch}/${tl0.scroll.sh}px` : '(无)'}，画布 ${tl0.canvasH}px ${tl0.h <= 236 ? '✅' : '❌'}`);
+void trackBox;
+// 自适应高度下轨道区不多占：层数少时不该出现内部滚动，画布也不该被挤
+say(
+  `  行数多时内部滚动不挤画布：${tl0.scroll ? `${tl0.scroll.ch}/${tl0.scroll.sh}px` : '(无)'}，画布 ${tl0.canvasH}px` +
+    ` ${tl0.canvasH >= 240 && (tl0.scroll ? tl0.scroll.ch <= tl0.scroll.sh + 1 : true) ? '✅' : '❌'}`
+);
 
 // 刻度必须落在整帧上、标签不重合
 const ticks = await page.evaluate(() => {
@@ -579,7 +594,47 @@ const saved = await page.evaluate(() => localStorage.getItem('colortrue.timeline
 await page.locator('.tl-rows-toggle').click();
 await wait(280);
 const hOpen = await page.evaluate(() => Math.round(document.querySelector('.timeline').getBoundingClientRect().height));
-say(`  收起 ${hClosed}px / 展开 ${hOpen}px，状态存档 ${saved} ${hClosed === 104 && hOpen > 104 && saved === '0' ? '✅' : '❌'}`);
+// 收起时只剩基础 104（轨道间距为 0），展开后按内容长高
+say(
+  `  收起 ${hClosed}px / 展开 ${hOpen}px，状态存档 ${saved}` +
+    ` ${hClosed === 104 && hOpen > 104 && saved === '0' ? '✅' : '❌'}`
+);
+
+// 拖高：往上拖 120px，面板应同量变高、画布同量变矮，且高度写进本地
+const beforeDrag = await page.evaluate(() => ({
+  tl: Math.round(document.querySelector('.timeline').getBoundingClientRect().height),
+  canvas: Math.round(document.querySelector('.stage-wrap')?.getBoundingClientRect().height ?? 0),
+}));
+const rz = await page.locator('.tl-resizer').boundingBox();
+await page.mouse.move(rz.x + rz.width / 2, rz.y + rz.height / 2);
+await page.mouse.down();
+await page.mouse.move(rz.x + rz.width / 2, rz.y + rz.height / 2 - 120, { steps: 12 });
+await page.mouse.up();
+await wait(320);
+const afterDrag = await page.evaluate(() => ({
+  tl: Math.round(document.querySelector('.timeline').getBoundingClientRect().height),
+  canvas: Math.round(document.querySelector('.stage-wrap')?.getBoundingClientRect().height ?? 0),
+  saved: localStorage.getItem('colortrue.timelineHeight'),
+}));
+const grew = afterDrag.tl - beforeDrag.tl;
+const canvasShrank = beforeDrag.canvas - afterDrag.canvas;
+say(
+  `  拖高：时间轴 ${beforeDrag.tl}→${afterDrag.tl}px（+${grew}），画布 ${beforeDrag.canvas}→${afterDrag.canvas}px（-${canvasShrank}）` +
+    ` ${grew >= 110 && grew <= 130 && Math.abs(canvasShrank - grew) <= 2 ? '✅ 画布同步让出' : '❌'}`
+);
+say(`  高度存档：${afterDrag.saved}px ${Number(afterDrag.saved) === afterDrag.tl ? '✅ 已记住' : '❌'}`);
+
+// 双击复位：回到自适应，并清掉存档
+await page.locator('.tl-resizer').dblclick();
+await wait(300);
+const afterReset = await page.evaluate(() => ({
+  tl: Math.round(document.querySelector('.timeline').getBoundingClientRect().height),
+  saved: localStorage.getItem('colortrue.timelineHeight'),
+}));
+say(
+  `  双击复位：${afterReset.tl}px（默认 ${expectAutoH}px），存档已清 ${afterReset.saved === null ? '✅' : '❌'}` +
+    ` ${Math.abs(afterReset.tl - expectAutoH) <= 1 ? '✅' : '❌'}`
+);
 
 // 首尾刻度标签不能被播放头圆点 / 轨道边缘裁掉；刻度 0 必须等于轨道左端
 const edges = await page.evaluate(() => {
@@ -636,6 +691,105 @@ const readAt = async (p) => {
 const r1 = await readAt(0.37);
 const r2 = await readAt(0.37);
 say(`  播放头吸附整帧：${r1} / ${r2} ${r1 && r1 === r2 ? '✅ 不抖半帧' : '❌'}`);
+
+/* ============ 13. 画布缩放：放大后可滚动、适应后归零 ============ */
+say('');
+say('===== 13. 画布缩放与滚动 =====');
+// 时间轴刚被复位，可视区回到默认大小
+await wait(400);
+
+const zoomBtn = page.locator('.stage-toolbar .zoom-pct');
+const fitBtn = page.locator('.stage-toolbar button', { hasText: '适应' });
+
+const fitState = async () =>
+  page.evaluate(() => {
+    const vp = document.querySelector('.stage-viewport');
+    const cs = getComputedStyle(vp);
+    const availW = vp.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const availH = vp.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const canvasBox = document.querySelector('.stage-canvas-frame')?.getBoundingClientRect();
+    return {
+      zoom: document.querySelector('.stage-toolbar .zoom-pct')?.textContent?.trim(),
+      overflow: vp.classList.contains('zoomed'),
+      sl: Math.round(vp.scrollLeft),
+      st: Math.round(vp.scrollTop),
+      maxL: Math.round(vp.scrollWidth - vp.clientWidth),
+      maxT: Math.round(vp.scrollHeight - vp.clientHeight),
+      availW: Math.round(availW),
+      availH: Math.round(availH),
+      canvasW: canvasBox ? Math.round(canvasBox.width) : 0,
+      canvasH: canvasBox ? Math.round(canvasBox.height) : 0,
+      hint: !!document.querySelector('.overflow-hint'),
+    };
+  });
+
+// 先点「适应」，确保起点是自动适应态
+await fitBtn.click();
+await wait(700);
+const zf = await fitState();
+// 适应态：画布不超出可用区，无滚动条，左右各留白
+const fitNoScroll = !zf.overflow && zf.maxL <= 1 && zf.maxT <= 1;
+const fitNoCrop = zf.canvasW <= zf.availW + 1 && zf.canvasH <= zf.availH + 1;
+say(
+  `  适应：${zf.zoom} 画布 ${zf.canvasW}×${zf.canvasH} / 可用 ${zf.availW}×${zf.availH}` +
+    ` 不溢出 ${fitNoCrop ? '✅' : '❌'}、无滚动条 ${fitNoScroll ? '✅' : '❌'}` +
+    `（可滚 ${zf.maxL}/${zf.maxT}px）`
+);
+// 居中：左右留白差不超过 2px
+const centerGap = await page.evaluate(() => {
+  const vp = document.querySelector('.stage-viewport').getBoundingClientRect();
+  const c = document.querySelector('.stage-canvas-frame').getBoundingClientRect();
+  return { left: Math.round(c.left - vp.left), right: Math.round(vp.right - c.right) };
+});
+say(`  居中：左 ${centerGap.left}px / 右 ${centerGap.right}px ${Math.abs(centerGap.left - centerGap.right) <= 2 ? '✅' : '❌'}`);
+
+// 点倍率数字回到 100%：此时必然溢出，滚动条可用、提示出现
+await zoomBtn.click();
+await wait(700);
+const z100 = await fitState();
+say(
+  `  100%：${z100.zoom} 可滚 ${z100.maxL}/${z100.maxT}px` +
+    ` ${z100.maxL > 0 || z100.maxT > 0 ? '✅ 能滚' : '❌ 无处可滚'}；` +
+    `zoomed 类 ${z100.overflow ? '✅' : '❌'}、提示 ${z100.hint ? '✅' : '❌'}`
+);
+
+// 拖画布外的空白区域 = 平移视野
+const panStart = await page.evaluate(() => {
+  const vp = document.querySelector('.stage-viewport');
+  const r = vp.getBoundingClientRect();
+  return { x: r.left + 6, y: r.top + r.height - 6, sl: vp.scrollLeft, st: vp.scrollTop };
+});
+await page.mouse.move(panStart.x, panStart.y);
+await page.mouse.down();
+await page.mouse.move(panStart.x + 60, panStart.y - 40, { steps: 10 });
+await page.mouse.up();
+await wait(300);
+const panned = await page.evaluate(() => {
+  const vp = document.querySelector('.stage-viewport');
+  return { sl: Math.round(vp.scrollLeft), st: Math.round(vp.scrollTop) };
+});
+say(
+  `  拖空白平移：scroll ${panStart.sl}→${panned.sl} / ${panStart.st}→${panned.st}` +
+    ` ${panned.sl !== Math.round(panStart.sl) || panned.st !== Math.round(panStart.st) ? '✅' : '❌'}`
+);
+
+// 滚轮缩放（Ctrl）后仍可再适应
+await page.mouse.move(panStart.x + 200, panStart.y - 200);
+await page.keyboard.down('Control');
+await page.mouse.wheel(0, -120);
+await page.keyboard.up('Control');
+await wait(500);
+const zw = await fitState();
+say(`  Ctrl+滚轮缩放：${zw.zoom} ${zw.zoom !== z100.zoom ? '✅' : '❌'}`);
+
+// 再点适应：应回到无滚动、滚动位置归零
+await fitBtn.click();
+await wait(800);
+const zBack = await fitState();
+say(
+  `  再适应：${zBack.zoom} 滚动归零 ${zBack.sl === 0 && zBack.st === 0 ? '✅' : '❌'}` +
+    `、无溢出 ${!zBack.overflow && zBack.maxL <= 1 && zBack.maxT <= 1 ? '✅' : '❌'}`
+);
 
 say('');
 say('错误: ' + (errs.length ? errs.join(' | ') : '无'));

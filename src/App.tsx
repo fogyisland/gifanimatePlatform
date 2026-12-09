@@ -13,6 +13,7 @@ import ExportPanel from './components/ExportPanel';
 import ImportPanel from './components/ImportPanel';
 import TemplatePicker from './components/TemplatePicker';
 import AboutPage from './components/AboutPage';
+import HelpPage from './components/HelpPage';
 import ShortcutHelp from './components/ShortcutHelp';
 import Landing from './components/Landing';
 import { useEditor } from './store/editor';
@@ -32,7 +33,7 @@ const RIGHT_W_MIN = 260;
 const RIGHT_W_MAX = 560;
 
 export default function App() {
-  const [view, setView] = useState<'landing' | 'editor' | 'about'>('landing');
+  const [view, setView] = useState<'landing' | 'editor' | 'about' | 'help'>('landing');
   const [showExport, setShowExport] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
@@ -389,14 +390,18 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       const h = window.location.hash.replace(/^#\/?/, '');
-      setView(h === 'about' ? 'about' : h === 'editor' ? 'editor' : 'landing');
+      // 以 help- 开头的锚点是手册页内部的目录跳转，不能把它当成别的页面
+      if (h === 'help' || h.startsWith('help-')) setView('help');
+      else if (h === 'about') setView('about');
+      else if (h === 'editor') setView('editor');
+      else setView('landing');
     };
     sync();
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
 
-  const go = (next: 'landing' | 'editor' | 'about') => {
+  const go = (next: 'landing' | 'editor' | 'about' | 'help') => {
     window.location.hash = next === 'landing' ? '' : next;
     setView(next);
   };
@@ -407,6 +412,7 @@ export default function App() {
         <Landing
           onEnter={() => go('editor')}
           onAbout={() => go('about')}
+          onHelp={() => go('help')}
           // 首页直接给「继续上次工程」，否则用户得先猜「工程 ▾」这个菜单
           savedInfo={savedInfo}
           onResume={() => {
@@ -420,6 +426,10 @@ export default function App() {
 
   if (view === 'about') {
     return <AboutPage onBack={() => go('landing')} onEnter={() => go('editor')} />;
+  }
+
+  if (view === 'help') {
+    return <HelpPage onBack={() => go('landing')} onEnter={() => go('editor')} />;
   }
 
   return (
@@ -461,6 +471,7 @@ export default function App() {
           {!simple && (
             <button className="btn ghost sm" onClick={() => setShowImport(true)}>{tr('导入素材')}</button>
           )}
+          <button className="btn ghost sm" onClick={() => go('help')} title={tr('使用手册')}>{tr('手册')}</button>
           <button className="btn ghost sm" onClick={() => go('about')} title={tr('项目与作者信息')}>{tr('关于')}</button>
           <LangToggle />
           <ModeToggle />

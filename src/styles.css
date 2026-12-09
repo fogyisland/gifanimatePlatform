@@ -972,6 +972,11 @@ body.resizing-cols {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  /* .stage-wrap 和 .timeline 都靠 --tl-base / --row-area 算高度，
+     这两个变量在 .timeline 里定义，这里必须继承到同一个值，
+     否则舞台算出来的可视高度和时间轴实际占的高度对不上 */
+  --tl-base: 104px;
+  --row-gap: 0px;
 }
 
 .stage-wrap {
@@ -993,16 +998,67 @@ body.resizing-cols {
   background: var(--bg-2);
 }
 
+/* 倍率数字本身是个按钮：点一下回到 100%，看描边和字重时最常用 */
+.zoom-pct {
+  min-width: 46px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 画布超出可视区时右上角出现的小提示：说明「能滚」，而不是画布被裁了 */
+.overflow-hint {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(28, 78, 216, 0.28);
+}
+
+.stage-viewport.zoomed {
+  cursor: grab;
+}
+.stage-viewport.zoomed.panning {
+  cursor: grabbing;
+}
+.stage-viewport.zoomed .stage-canvas-frame {
+  cursor: auto;
+}
+/* 放大时滚动条平时淡出、悬停在可视区上才显形。
+   不能做成常驻实心条：它会缩掉画布宽度，自动适应时画布会越放越小 */
+.stage-viewport.zoomed::-webkit-scrollbar-thumb {
+  background: rgba(125, 141, 163, 0.65);
+  border-color: #e8eef6;
+  transition: background 0.15s;
+}
+.stage-viewport.zoomed:hover::-webkit-scrollbar-thumb {
+  background: #8494aa;
+}
+.stage-viewport.zoomed::-webkit-scrollbar-thumb:hover {
+  background: #6d7f97;
+}
+.stage-viewport.zoomed::-webkit-scrollbar-track {
+  background: rgba(12, 24, 43, 0.04);
+  border-radius: 99px;
+}
+/* 放大时滚动条略加粗，找得到；普通状态沿用全局 9px */
+.stage-viewport.zoomed::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
 .stage-viewport {
   flex: 1;
   min-height: 0;
+  /* 画布放大后要能滚过去看：滚动条就是「放大」的出口。
+     `safe center` 是关键：装得下时居中，装不下时退回起点对齐，
+     左上角不会被顶出可视区（普通 flex/grid 居中 + overflow 会滚不回来）。 */
   overflow: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 28px;
+  display: grid;
+  place-content: safe center;
+  /* 上内边距 = 工具栏高度：画布上沿能滚到工具栏正下方，标题不被压住；
+     另留 28px 让选中标记露出来 */
+  padding: 36px 28px 28px;
   background: radial-gradient(circle at 50% 0%, #eef2f8 0%, #e3e8f1 100%);
   position: relative;
+  overscroll-behavior: contain;
 }
 
 .stage-viewport.drag-over::after {
@@ -1118,13 +1174,18 @@ body.resizing-cols {
   /* 图层名称浮板宽度：轨道在它右边开始，刻度 / 进度条 / 关键帧 / 播放头共用后面的宽度。
      只有展开图层轨道时才需要让位；简单版没有图层名，整条轨道用满宽 */
   --name-w: 0px;
-  /* 基础高度：专业版 104px（读数 + 刻度 + 28px 进度条），简单版 92px
-     只用一条进度条，不必占和带轨道一样的空间 */
+  /* 基础高度（不含轨道区）：1px 上边框 + 内边距 8+10、控制条 28、间距 6、
+     轨道内上留白 18、进度条上间距 5、进度条 28 = 104。
+     这些常量与 Timeline.tsx 里的 tlBaseH 必须一致 */
   --tl-base: 104px;
+  /* 轨道区与进度条之间的间距，只在轨道区出现时计入高度 */
+  --row-gap: 0px;
   flex: none;
   /* 展开图层轨道时按 --row-area 长高（每行 26px，最多 130px），
-     再多的图层在轨道区内部滚动，不把画布挤没 */
-  height: calc(var(--tl-base) + var(--row-area, 0px));
+     再多的图层在轨道区内部滚动，不把画布挤没。
+     高度也写进 --tl-h：放大画布时用 calc 让可视区跟着让出这块 */
+  --tl-h: calc(var(--tl-base) + var(--row-gap) + var(--row-area, 0px));
+  height: var(--tl-h);
   background: var(--bg-2);
   border-top: 1px solid var(--line-soft);
   padding: 8px 12px 10px;
@@ -1132,7 +1193,54 @@ body.resizing-cols {
   flex-direction: column;
   gap: 6px;
   min-height: 0;
+  position: relative;
 }
+
+/* 上边缘的拖拽条：视觉只有一条 3px 的把柄，热区给到 9px。
+   放在面板内部绝对定位，不参与 flex 布局，加进来不会挤动刻度和轨道。 */
+.tl-resizer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 9px;
+  z-index: 8;
+  cursor: row-resize;
+  touch-action: none;
+  background: transparent;
+}
+.tl-resizer-grip {
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 46px;
+  height: 3px;
+  margin-left: -23px;
+  border-radius: 3px;
+  background: var(--line);
+  transition: background 0.12s, width 0.12s;
+}
+.tl-resizer:hover .tl-resizer-grip,
+body.resizing-rows .tl-resizer-grip {
+  background: var(--accent);
+  width: 62px;
+}
+/* 键盘聚焦时把把柄画出来（别用整条通栏的描边，太抢眼） */
+.tl-resizer:focus-visible {
+  outline: none;
+}
+.tl-resizer:focus-visible .tl-resizer-grip {
+  background: var(--accent);
+  width: 62px;
+  box-shadow: 0 0 0 2px rgba(28, 78, 216, 0.18);
+}
+body.resizing-rows {
+  cursor: row-resize;
+  user-select: none;
+}
+
+/* 手动拖高时，轨道区的 maxHeight 由 Timeline 内联给（--row-area），
+   CSS 不再设上限，否则「拖高了但只看得见 5 行」的内部滚动又回来了 */
 
 .timeline-controls {
   display: flex;
@@ -1188,10 +1296,8 @@ body.resizing-cols {
   --name-w: 78px;
 }
 
-/* 简单版没有图层轨道，进度条这条不用留 28px 的空位 */
-.timeline.compact {
-  --tl-base: 92px;
-}
+/* 简单版：没有图层轨道，只有读数 + 刻度 + 进度条。
+   --tl-base 统一为 104（已经只含进度条这一块），不再另设 92 */
 
 .track {
   position: relative;
@@ -1200,6 +1306,11 @@ body.resizing-cols {
   cursor: pointer;
   padding-top: 18px;
   box-sizing: border-box;
+  /* 纵向 flex：刻度绝对定位、进度条固定，余量留给轨道区。
+     原来三块都是固定高，面板高度差两三像素时最后一行的下沿会被裁掉，
+     而且被裁掉的部分连滚动条都拖不到 */
+  display: flex;
+  flex-direction: column;
 }
 
 /* 刻度层：从 --name-w 开始，和进度条 / 轨道列 / 播放头共用同一段宽度 */
@@ -1245,6 +1356,7 @@ body.resizing-cols {
 .track-rail {
   position: relative;
   height: 28px;
+  flex: none;
   margin: 5px 0 0;
   background: var(--bg-3);
   border-radius: 6px;
@@ -1281,6 +1393,9 @@ body.resizing-cols {
   overflow-x: hidden;
   /* 高度必须能整除行高：2 行就是 52px，不留 2px 边距造成「最后一行的下边被裁掉」 */
   box-sizing: border-box;
+  /* 吃掉 .track 的剩余高度：面板拖高时轨道区跟着长，不再固定 130px 留下空白 */
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .tl-empty {
@@ -2261,6 +2376,11 @@ body.resizing-cols {
   .nav-link {
     display: none;
   }
+  /* 返回按钮不能跟着藏掉：首页锚点导航藏起来是为了不挤，但独立页（关于 / 手册）
+     一旦没了返回入口，手机上就只剩浏览器的后退键。 */
+  .nav-link.nav-keep {
+    display: inline-block;
+  }
   .export-body {
     grid-template-columns: 1fr;
     /* 单列后内容会远超弹窗高度，必须让它自己滚，否则底部按钮被裁掉 */
@@ -3038,8 +3158,9 @@ body.resizing-cols {
 .about-page {
   position: relative;
   min-height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
+  /* 同 .help-page：不能设 overflow-y: auto，否则本元素成为滚动容器，
+     吸顶导航相对它吸附而它自身不滚，导航会跟着整页滚走。 */
+  overflow-x: clip;
 }
 
 .about-hero {
@@ -3238,6 +3359,425 @@ body.resizing-cols {
     padding-top: 14px;
     border-left: none;
     border-top: 1px solid var(--line-soft);
+  }
+}
+
+/* ==================== 使用手册（独立页面） ==================== */
+
+.help-page {
+  position: relative;
+  min-height: 100%;
+  /* 不能用 overflow-y: auto / overflow-x: hidden：任何一个非 visible 的 overflow
+     都会让这个元素成为「滚动容器」（哪怕它自身不滚），吸顶目录的 sticky 就改成
+     相对它吸附，而它本身不滚动 → 目录跟着整页一起滚走。用 clip 只裁横向，
+     不创建滚动容器，sticky 才能相对视口生效。 */
+  overflow-x: clip;
+}
+
+.help-hero {
+  position: relative;
+  z-index: 1;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 56px 32px 8px;
+}
+
+.help-hero h1 {
+  font-size: 34px;
+  letter-spacing: -0.02em;
+  margin: 10px 0 14px;
+}
+
+.help-hero .hero-sub {
+  max-width: 720px;
+  margin-bottom: 22px;
+}
+
+.help-hero-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+/* 左侧目录吸顶 + 右侧正文 */
+.help-layout {
+  position: relative;
+  z-index: 1;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 32px 40px;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.help-toc {
+  position: sticky;
+  top: 78px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.help-toc-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-faint);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+  padding-left: 10px;
+}
+
+.help-toc ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* 目录项：左侧一条竖线做「当前读到」的指示，比整条高亮更不吵 */
+.help-toc a {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border-left: 2px solid transparent;
+  border-radius: 0 4px 4px 0;
+  color: var(--text-dim);
+  text-decoration: none;
+  font-size: 12.5px;
+  line-height: 1.45;
+  transition: 0.14s;
+}
+
+.help-toc a:hover {
+  color: var(--text);
+  background: var(--bg-3);
+}
+
+.help-toc a.on {
+  color: var(--accent);
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.help-toc-num {
+  flex: none;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  opacity: 0.8;
+}
+
+.help-toc a.on .help-toc-num {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.help-main {
+  min-width: 0;
+}
+
+/* 每节之间留大间距：手册是「跳着查」的，节标题必须有明显分界 */
+.help-sec {
+  padding-bottom: 34px;
+  margin-bottom: 34px;
+  border-bottom: 1px solid var(--line-soft);
+  scroll-margin-top: 86px;
+}
+
+.help-sec:last-of-type {
+  border-bottom: none;
+  margin-bottom: 8px;
+}
+
+.help-sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.help-num {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.help-sec h2 {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+  margin: 0;
+  font-weight: 700;
+}
+
+.help-lead {
+  margin: 10px 0 16px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.85;
+  max-width: 760px;
+}
+
+.help-p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--text-dim);
+  max-width: 760px;
+}
+
+.help-list {
+  margin: 0 0 14px;
+  padding: 0 0 0 2px;
+  list-style: none;
+  max-width: 780px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* 用短竖线当项目符号：手册里条目很长，实心圆点会把首字挤歪 */
+.help-list li {
+  position: relative;
+  padding-left: 15px;
+  font-size: 12.8px;
+  line-height: 1.8;
+  color: var(--text-dim);
+}
+
+.help-list li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.72em;
+  width: 5px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0.7;
+}
+
+.help-steps {
+  counter-reset: helpstep;
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  max-width: 780px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.help-steps li {
+  counter-increment: helpstep;
+  position: relative;
+  padding: 12px 16px 12px 46px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+.help-steps li::before {
+  content: counter(helpstep);
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.help-steps b {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+  margin-bottom: 3px;
+}
+
+.help-steps span {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--text-dim);
+}
+
+/* 表格：允许横向滚动，窄屏也不会撑破正文 */
+.help-table-wrap {
+  margin: 0 0 14px;
+  overflow-x: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+
+.help-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: 420px;
+}
+
+.help-table th {
+  text-align: left;
+  font-weight: 650;
+  color: var(--text);
+  background: var(--bg-3);
+  padding: 8px 12px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.help-table td {
+  padding: 8px 12px;
+  color: var(--text-dim);
+  line-height: 1.7;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: top;
+}
+
+.help-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* 只对第一列禁用换行：数值列（尺寸 / 体积）不该被折成两行 */
+.help-table td:first-child {
+  color: var(--text);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+/* 快捷键：复用快捷键面板的 kbd 样式，只把容器换成两列 */
+.help-keys {
+  margin: 0 0 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+  max-width: 780px;
+}
+
+.help-keys > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+}
+
+.help-keys dt {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.help-keys dd {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: right;
+}
+
+.help-cta {
+  margin-top: 30px;
+}
+
+@media (max-width: 1000px) {
+  .help-layout {
+    /* 必须是 minmax(0, 1fr)：目录在窄屏是横向滚动的标签条，其 min-content
+       宽度等于所有标签相加（这里接近 1900px），用 1fr 会把网格列撑爆，
+       正文被推到视口外再被 overflow-x:hidden 裁掉。 */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 16px 20px 32px;
+  }
+  /* 窄屏目录改成横向滚动的标签条：竖排目录会先吃掉半屏高度 */
+  .help-toc {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    min-width: 0;
+    margin-bottom: 6px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .help-toc-title {
+    display: none;
+  }
+  .help-toc ol {
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    /* 横向滚动容器：内容宽度不能反过来撑大父级 */
+    min-width: 0;
+    max-width: 100%;
+    scrollbar-width: thin;
+  }
+  .help-toc a {
+    white-space: nowrap;
+    border-left: none;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    padding: 4px 11px;
+    background: var(--bg-2);
+  }
+  .help-toc a.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .help-keys {
+    grid-template-columns: 1fr;
+  }
+  .help-hero {
+    padding: 36px 20px 4px;
+  }
+  .help-hero h1 {
+    font-size: 26px;
+  }
+  .help-sec h2 {
+    font-size: 18px;
+  }
+  .help-sec {
+    scroll-margin-top: 74px;
+  }
+}
+
+/* 很窄的手机上，顶栏要同时放语言开关、返回首页、进入工作台：
+   去掉品牌角标并允许换行，否则「返回首页」会被压成 17px 宽的竖条。 */
+@media (max-width: 560px) {
+  .landing-nav {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+  .landing-nav .brand-badge {
+    display: none;
+  }
+  .landing-nav .row {
+    gap: 10px !important;
+  }
+  /* 品牌整体可点回首页，窄屏就把文字按钮让出来，避免主按钮被挤到第二行左侧 */
+  .nav-link.nav-keep {
+    display: none;
   }
 }
 

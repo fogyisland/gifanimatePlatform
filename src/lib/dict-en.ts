@@ -468,6 +468,9 @@ export const EN: Record<string, string> = {
     'Drag to move a layer · Shift snaps to center · Ctrl+wheel zooms',
   '缩小': 'Zoom out',
   '放大': 'Zoom in',
+  '可滚动查看': 'Scrollable',
+  '放大到 100%（一个画布像素对一个屏幕像素）':
+    'Jump to 100% — one canvas pixel per screen pixel',
   '适应': 'Fit',
   '适应窗口': 'Fit to window',
   '参考线': 'Guides',
@@ -885,6 +888,10 @@ export const EN: Record<string, string> = {
   '{0} 个关键帧': '{0} keyframes',
   '收起图层轨道': 'Hide layer tracks',
   '展开图层轨道': 'Show layer tracks',
+  '拖动调整时间轴高度': 'Drag to resize the timeline',
+  '上下拖动调整时间轴高度，双击恢复默认': 'Drag up or down to resize the timeline; double-click to reset',
+  '画布放大后可拖动滚动条查看': 'Zoomed in — drag the scrollbars to look around',
+  '已放大 · 拖动画布外区域或滚动条查看四周': 'Zoomed in — drag the empty area or the scrollbars to pan around',
   '第 {0} / {1} 帧': 'Frame {0} / {1}',
   '{0} 秒 · 拖动可改时间，双击删除': '{0}s · drag to retime, double-click to delete',
   '还没有图层：从左栏「添加内容」开始': 'No layers yet — start from “Add content” on the left',
@@ -900,4 +907,332 @@ export const EN: Record<string, string> = {
     'The media is {0}s, longer than the current canvas ({1}s); the canvas will extend to {2}s so it can play in full.',
   '素材 {0}s，画布时长保持 {1}s；素材会循环播放，不会被截断。':
     'The media is {0}s; the canvas stays at {1}s and the media loops instead of being cut off.',
+
+  /* ---------------- 使用手册（#help 整页） ---------------- */
+  '使用手册': 'User guide',
+  '照着做就能出片': 'Follow along and ship a GIF',
+  '从选预设到发布到群聊，这份手册覆盖工作台里每一个入口。急着用就从第一节的五步开始，遇到具体问题直接跳「常见问题」。':
+    'From picking a preset to posting in a group chat, this guide covers every entry point in the studio. In a hurry, start with the five steps in section one; for a specific problem, jump to FAQ.',
+  '直接去工作台': 'Go to the studio',
+  '从第一步开始': 'Start with step one',
+  '手册目录': 'Guide contents',
+  '目录': 'Contents',
+  '现在开工': 'Start now',
+  '选个预设、加两行字、套个动效，三十秒就有一个能发的 GIF。':
+    'Pick a preset, add two lines of text, apply one motion — thirty seconds to a postable GIF.',
+  '手册': 'Guide',
+  '三分钟做出第一个 GIF': 'Your first GIF in three minutes',
+  '不必先读完所有功能。按下面五步就能拿到一个能直接发的 GIF，其余能力等需要时再翻。':
+    'You do not need to read everything first. These five steps already get you a GIF you can post; come back for the rest when you need it.',
+  '选平台预设': 'Pick a platform preset',
+  '左侧「平台预设」决定画布尺寸、帧率、时长和体积上限。选错了后面也能随时换，图层会等比跟着缩放。':
+    'The presets on the left set canvas size, frame rate, duration and size cap. You can switch later; layers scale with the new canvas.',
+  '加内容或套模板': 'Add content or apply a template',
+  '左栏「添加内容」加文字、图片、小物件或动态效果；想省事就按「模板」，一键套一个已经排好版的动效。':
+    'Use "Add content" on the left for text, images, stickers or particle FX. In a hurry, open Templates and apply a pre-laid-out animation in one click.',
+  '在画布上调整': 'Adjust it on the canvas',
+  '直接拖动图层改位置，按住 Shift 靠近中线会自动吸附。文字、颜色、大小都在右侧属性里改。':
+    'Drag layers to move them; hold Shift near the center line to snap. Text, color and size all live in the properties panel on the right.',
+  '让它动起来': 'Make it move',
+  '最省事的是右栏「动画预设」，点一下就生成入场 / 强调 / 出场的关键帧。要精确控制就到时间轴上插帧、拖帧。':
+    'The quickest route is the "Motion presets" section on the right: one click generates in / emphasis / out keyframes. For precise control, add and drag keyframes on the timeline.',
+  '点右上角「导出 GIF · Ctrl+E」。编码完会给出实测色差报告，确认体积在平台上限内，下载即可。':
+    'Hit "Export GIF · Ctrl+E" in the top-right corner. When encoding finishes you get a measured color-difference report; check the size is under the platform cap and download.',
+  '默认是「简单版」：只有加内容、画布、导出这几步，时间轴只留播放和进度。需要关键帧、动画预设、调色板和画质增强时，切到「专业版」——两种模式共用同一份工程，来回切不会丢东西。':
+    'The default is Simple mode: just add content, canvas and export, with a timeline limited to playback and progress. Switch to Pro when you need keyframes, motion presets, the palette or image enhancement — both modes share one project, so nothing is lost when switching back and forth.',
+  '界面分区': 'The workspace at a glance',
+  '整个工作台是五块：顶栏、左栏、画布、时间轴、右栏。先认位置，后面对照手册找入口就快了。':
+    'The studio has five parts: top bar, left panel, canvas, timeline and right panel. Learn the layout first and finding an entry point later is quick.',
+  '区域': 'Area',
+  '位置': 'Position',
+  '主要用途': 'What it does',
+  '顶栏': 'Top bar',
+  '页面最上方': 'Very top',
+  '撤销 / 重做、工程菜单、模板、导入素材、语言与简单 / 专业切换、导出 GIF':
+    'Undo / redo, project menu, templates, import media, language and Simple / Pro switch, export GIF',
+  '左栏': 'Left panel',
+  '最左侧': 'Far left',
+  '平台预设、添加内容（基础 / 小物件）、图层列表、素材库':
+    'Platform presets, add content (basic / stickers), layer list, asset library',
+  '中间上方': 'Center, above',
+  '所见即所得的预览；拖动图层、缩放、平移都在这里':
+    'WYSIWYG preview; dragging layers, zooming and panning happen here',
+  '画布下方': 'Below the canvas',
+  '播放、进度、关键帧与每层一条轨道；高度可以拖':
+    'Playback, progress, keyframes and one track per layer; the height is draggable',
+  '右栏': 'Right panel',
+  '最右侧': 'Far right',
+  '选中图层时的属性；没选中时显示画布设置与当前帧色彩':
+    'Properties of the selected layer; with nothing selected, canvas settings and current-frame colors',
+  '三栏之间各有一条分隔条：往左拖右栏变宽，往上拖时间轴变高。两处尺寸都会记住，双击或按 Home 恢复默认。':
+    'Each column has a divider: drag left to widen the right panel, drag up to raise the timeline. Both sizes are remembered; double-click or press Home to reset.',
+  '陌生的是「图层」和「时间轴」的关系：左栏列表里每一层，在时间轴上就是一条轨道。选哪层，右栏就显示哪层的属性。':
+    'The one relationship worth learning: every layer in the left list is a track on the timeline, and selecting a layer swaps the right panel to its properties.',
+  '画布左上角的「已选 · 名称」标签会一直提示当前选中了谁，避免改了半天的属性其实作用在别的一层上。':
+    'The "Selected · name" tag at the top-left of the canvas always shows what is selected, so you never tune the wrong layer.',
+  '预设就是导出规范：尺寸、帧率、默认时长、体积上限和背景一起定好，导出即合规，不用二次处理。':
+    'A preset is the export spec: size, frame rate, default duration, size cap and background fixed together, so exporting is already compliant.',
+  '预设': 'Preset',
+  '默认时长': 'Default duration',
+  '3 秒': '3 s',
+  '2 秒': '2 s',
+  '4 秒': '4 s',
+  '抖音竖屏 · 9:16': 'Douyin vertical · 9:16',
+  '尺寸和帧率由预设决定，画布设置里只读显示、不能改——导出只认预设那一套值，留两个「看起来能改其实没用」的输入框只会让人反复试。要换尺寸就换预设；时长和背景在画布设置里调。':
+    'Size and frame rate come from the preset and are read-only in canvas settings — export only uses those values, and editable-but-ignored inputs would just invite trial and error. Change the preset to change size; duration and background are adjustable in canvas settings.',
+  'GIF 的收益随分辨率快速递减：240 见方的表情 200KB 就有 256 色，1080 见方要 4MB 还是 256 色，手机上还看不出区别。':
+    'GIF gains fall off fast with resolution: a 240px sticker at 200KB already holds 256 colors, while 1080px needs 4MB for the same 256 colors and looks identical on a phone.',
+  '透明底预设只支持 1bit alpha，边缘会有锯齿，给主体加描边最稳。':
+    'Transparent presets support 1-bit alpha only, so edges can look jagged — a stroke around the subject is the safest fix.',
+  '左栏「添加内容」有六个入口，加进来的都是普通图层，能继续改、能叠、能打关键帧。':
+    '"Add content" on the left has six entries, and everything added becomes an ordinary layer you can edit, stack and keyframe.',
+  '文字：右侧可改内容、字号、字重（300–900）、颜色、对齐、行高、字距，可加描边与文字底色；「打字机动画」能让文字逐字出现。':
+    'Text: content, size, weight (300–900), color, alignment, line height and letter spacing on the right, plus stroke and text background; "typewriter" reveals it character by character.',
+  '图片：一次可选多张，每张一个图层。只收静态图（PNG / JPG / WebP / AVIF / BMP），动图请走「导入素材」。':
+    'Image: pick several at once, one layer each. Static formats only (PNG / JPG / WebP / AVIF / BMP); use "Import media" for animation.',
+  '形状：矩形 / 圆形 / 三角（仅专业版），右侧改宽高、填充与圆角。':
+    'Shape: rectangle / ellipse / triangle (Pro only); width, height, fill and radius on the right.',
+  '小物件：39 件矢量图形，分五组、可按名字搜；放大到任何输出尺寸都不糊，也不占帧内存。':
+    'Stickers: 39 vector shapes in five groups, searchable by name; crisp at any output size and no frame memory.',
+  '动态效果：泡泡、礼花、星光、雪花、纸屑五种粒子，数量、大小、速度、双色都能调。':
+    'Particle FX: five effects — bubbles, burst, sparkles, snow, confetti — with count, size, speed and two-color control.',
+  '导入素材：GIF / 视频 / 整个图片文件夹，统一拆成逐帧序列图层。':
+    'Import media: GIF, video or a whole image folder, all normalized into one frame-sequence layer.',
+  '空画布上有四个快捷入口（加文字 / 加小物件 / 套用模板 / 导入素材），也可以把图片、视频、GIF 直接拖到画布上。拖入多张图片时每张一个图层，想做逐帧动画请走「导入素材」里的文件夹入口。':
+    'The empty canvas offers four shortcuts (add text / sticker / template / import media), and you can drop images, videos or GIFs straight onto it. Dropping several images makes one layer each; for frame-by-frame animation use the folder entry under Import media.',
+  '小物件与动态效果': 'Stickers and particle FX',
+  '这两类是「自己会画」的图层：小物件是矢量图形，粒子是时间的纯函数，两者都不吃位图内存。':
+    'Both draw themselves: stickers are vector shapes, particles are a pure function of time, and neither consumes bitmap memory.',
+  '换款式：选中后右栏「换个款式」按分组翻，或直接搜名字。换款式只换图形，尺寸、双色和已套的动画全部保留。':
+    'Swap style: after selecting, page through "Swap style" groups on the right or search by name. Only the shape changes — size, colors and applied animation stay.',
+  '双色：主色 / 辅色两个取色器。跟随品牌色的款式会同步到你的双色，云朵、爱心这类保留自己的默认配色，才好分辨。':
+    'Two colors: primary / secondary pickers. Brand-following styles sync to your pair, while clouds and hearts keep their own default palette so they stay recognizable.',
+  '常用搭配：对称双云夹在人像或文字两侧；害羞斜线与腮红表达害羞；胶带做手帐风；光环配直播引导。':
+    'Common pairings: symmetric clouds flanking a portrait or headline; shy slashes plus blush for embarrassment; tape for a journal look; a halo for live-stream promos.',
+  '粒子换效果：右栏「效果」五个按钮，切换时数量、尺寸、配色会按新效果的默认值重置，位置与关键帧保留。':
+    'Switching particle effect: the five buttons under "Effect" reset count, size and colors to that effect\u2019s defaults while keeping position and keyframes.',
+  '粒子和关键帧可以叠加：整层的位移、缩放、旋转照常生效，导出时逐帧计算，不需要生成位图，所以任意时长、任意帧率都清晰。':
+    'Particles stack with keyframes: layer move, scale and rotate still apply, computed per frame at export with no bitmaps, so any duration and frame rate stay sharp.',
+  '16 个模板都是普通图层搭出来的，套用后每一条都能继续改——不是一张不能动的图。':
+    'All 16 templates are built from ordinary layers, so every piece stays editable after applying — not a frozen image.',
+  '入口：专业版在顶栏「模板」，简单版在左栏「添加内容 → 模板」。':
+    'Where: "Templates" in the top bar in Pro, or "Add content → Templates" in Simple.',
+  '分类：文字动效 / 信息卡 / 表情 / 封面 / 直播引导 / 口播字幕 / 图文卡点。筛选条第一条「抖音」把 10 个抖音向模板单独列出。':
+    'Categories: text motion / info card / sticker / cover / live promo / caption / feed beat. The first filter, "Douyin", lists the 10 Douyin-oriented templates on their own.',
+  '缩略图走真实渲染：看到的排版、配色、停住的时刻，就是套用后得到的那一帧。':
+    'Thumbnails use the real render pipeline: the layout, colors and frozen moment you see are the frame you get.',
+  '套用会用模板自带的预设重建画布，整件事只推一条撤销，并跳到动画中段，不会停在入场前的空白画面。':
+    'Applying rebuilds the canvas with the template\u2019s own preset, pushes a single undo step and jumps to the middle of the animation instead of the blank pre-entrance frame.',
+  '模板与当前预设不同时，卡片上标「换预设」；表情模板需要透明底，在实心背景预设下会标「需透明底」并变灰。':
+    'When a template\u2019s preset differs from yours the card says "Changes preset"; sticker templates need transparency, so on a solid background they are dimmed and marked "Needs transparency".',
+  '套用后就是普通图层：改字号、换色、删元素、拖关键帧都可以，也能在它上面继续叠东西。':
+    'After applying they are ordinary layers: change fonts, recolor, delete parts, drag keyframes, and stack more on top.',
+  'GIF、视频、图片文件夹三种来源都会归一成同一种「序列图层」，所以导入后的行为和普通图层完全一致。':
+    'GIF, video and image folders all normalize into one "sequence layer", so it behaves exactly like a normal layer afterwards.',
+  '来源': 'Source',
+  '支持': 'Supports',
+  '处理方式': 'How it is handled',
+  '逐帧解码成像素序列，保留原帧延迟': 'Decoded frame by frame into pixels, keeping original frame delays',
+  'MP4 / WebM / MOV 等': 'MP4 / WebM / MOV and more',
+  '静音播放逐帧采样，帧率 4–25（默认 12），最长取前 10 秒（默认 3 秒）':
+    'Plays muted and samples frames, 4–25 fps (default 12), up to the first 10 s (default 3 s)',
+  '图片文件夹': 'Image folder',
+  '2 张以上图片': '2+ images',
+  '按文件名自然排序成逐帧序列': 'Sorted naturally by filename into a frame sequence',
+  '导入后能叠文字与小物件、能套动画预设、能打关键帧、能换预设等比缩放，也能复制和撤销。':
+    'Once imported you can stack text and stickers, apply motion presets, keyframe it, switch presets with proportional scaling, duplicate it and undo.',
+  '时长不会被悄悄截断：素材比画布短就循环铺满，比画布长才延长画布，并明确告诉你延长到多少。':
+    'Duration is never silently cut: shorter media loops to fill the canvas, longer media extends the canvas and tells you the new length.',
+  '内存有预算：导入约 160MB，超出会按间隔抽稀并写清丢了多少帧；导出另算 256MB 帧缓存。':
+    'Memory is budgeted: about 160MB for import — beyond that frames are thinned at intervals and the drop count is reported; export has its own 256MB frame cache.',
+  '视频和文件夹都能选「仅首帧」，只取第一帧当静态图。':
+    'Video and folders both offer "First frame only" to take a single still.',
+  '画质增强：素材发虚开「锐化」，透明边缘有锯齿开「边缘平滑」。两者都不改原始帧，只影响显示与导出。':
+    'Image enhancement: "Sharpen" for soft footage, "Edge smooth" for jagged transparency. Neither alters source frames; both affect display and export.',
+  '旧 GIF 的色深已经丢了，重编码只能避免「再掉一次」；想真正改善就换更高分辨率的源素材。':
+    'An old GIF has already lost its color depth; re-encoding only avoids losing more. Real improvement needs a higher-resolution source.',
+  '画布：拖动、缩放与滚动': 'Canvas: drag, zoom, scroll',
+  '画布默认按可视区自动适应。放大是为了看细节，能滚是为了不被裁。':
+    'The canvas auto-fits the viewport. Zoom in to inspect detail; scroll so nothing gets clipped.',
+  '拖动图层：在画布上直接拖。按住 Shift 靠近中线会自动吸附。':
+    'Move layers: drag directly on the canvas. Hold Shift near the center line to snap.',
+  '选中：点画布上的图层或左栏图层列表都行；选中后画布左上角会标「已选 · 名称」。':
+    'Select: click a layer on the canvas or in the left list; the "Selected · name" tag appears at the top-left.',
+  '缩放：工具栏从左到右是 − / 倍率 / + / 适应。点倍率数字直接回到 100%（一个画布像素对屏幕一个像素）。':
+    'Zoom: the toolbar reads − / factor / + / Fit from left to right. Clicking the factor jumps back to 100% (one canvas pixel per screen pixel).',
+  'Ctrl + 滚轮：在画布区按住 Ctrl 滚动即可缩放，以鼠标位置为中心。':
+    'Ctrl + wheel: hold Ctrl and scroll over the canvas to zoom around the cursor.',
+  '放大后看四周：画布超出可视区时工具栏出现「可滚动查看」，拖滚动条或拖画布外的空白区域都能平移；状态栏也会提示。':
+    'Seeing beyond when zoomed: if the canvas exceeds the viewport the toolbar shows "Scroll to view" — drag the scrollbars or the empty area outside the canvas to pan; the status bar hints too.',
+  '拖动画布外的空白区域 = 平移视野；拖动画布本身 = 移动图层。两者不会混。':
+    'Dragging empty space outside the canvas pans the view; dragging the canvas itself moves layers. The two never mix.',
+  '参考线：点工具栏「参考线」显示安全区与中线，排版对齐全靠它。':
+    'Guides: the "Guides" toolbar button shows the safe area and center lines — the basis for alignment.',
+  '时间轴与关键帧': 'Timeline and keyframes',
+  '每层一条轨道；关键帧决定这一层在某个时刻的样子。时间轴高度可以拖，层多的时候能一次看全。':
+    'One track per layer; keyframes define how a layer looks at a given moment. The timeline height is draggable, so many layers fit at once.',
+  '播放与逐帧：▶ 播放，空格也能播放 / 暂停；← → 逐帧前后移动。':
+    'Play and step: ▶ to play, Space to play / pause, ← → to step one frame at a time.',
+  '读数：左边是秒数，右边是「第 N / 共 M 帧」。点时间轴会吸附到整帧，导出按帧取，位置一定对得上。':
+    'Readout: seconds on the left, "frame N of M" on the right. Clicking the timeline snaps to a whole frame, and export samples whole frames, so positions always line up.',
+  '插关键帧：选中图层后点「◆ 插帧」或按 K；也可以直接点该层轨道空白处，在当前位置插一帧。':
+    'Add a keyframe: select a layer and click "◆ Keyframe" or press K; you can also click empty space on that layer\u2019s track to insert one at the playhead.',
+  '拖动改时间：左右拖菱形标记即可改时间，一次拖动只留一条撤销；双击标记删除。':
+    'Retime: drag the diamond left or right — one drag is one undo step; double-click the diamond to delete it.',
+  '多轨：每层一条轨道，有动画的层排在前面。首帧到末帧之间铺一条淡带，一眼看出这段时间有动画。':
+    'Multi-track: one track per layer, animated layers first. A faint band runs from the first to the last keyframe so animated spans are obvious.',
+  '轨道区折叠：时间轴右上角 ⌃ / ⌄ 收起或展开，状态会记住。':
+    'Collapsing the track area: the ⌃ / ⌄ control at the top-right of the timeline folds or unfolds it, and the state is remembered.',
+  '时间轴高度：拖时间轴上边缘那条细把手，往上拖变高、往下拖变矮；双击或按 Home 恢复默认，方向键 ±24px。拖高后轨道区会一次展开更多层，高度也会记住。':
+    'Timeline height: drag the thin handle on its top edge up to grow, down to shrink; double-click or press Home to reset, arrow keys move it ±24px. Taller means more tracks visible at once, and the height is remembered.',
+  '同一把尺子：刻度、进度条、轨道、播放头共用一套坐标，关键帧的位置永远等于该时间在进度条上的位置。':
+    'One ruler: the ticks, progress bar, tracks and playhead share a single coordinate space, so a keyframe always sits exactly at that time on the progress bar.',
+  '动画预设与数值变换': 'Motion presets and numeric transforms',
+  '不想手动插帧就用预设，想精确控制就打开「变换与动画」。':
+    'Use presets when you do not want to keyframe by hand; open "Transform & animation" to control it precisely.',
+  '动画预设：入场（淡入 / 上滑 / 左滑 / 放大进入）、强调（弹出）、持续（呼吸 / 漂浮 / 摇摆 / 旋转 / 闪烁）、出场（淡出 / 缩小消失）。':
+    'Motion presets: in (fade / slide up / slide left / zoom in), emphasis (pop), loop (breathe / float / sway / spin / blink), out (fade out / shrink away).',
+  '点一下即套用，会按当前画布时长生成关键帧，并替换这一层原有的关键帧；想保留旧动画就先复制图层。':
+    'One click applies them, generating keyframes for the current canvas duration and replacing this layer\u2019s existing keyframes; duplicate the layer first to keep the old animation.',
+  '变换与动画：X / Y / 缩放 / 旋转 / 不透明度。有关键帧时改的是最近的那个关键帧，没有时改基础值。':
+    'Transform & animation: X / Y / scale / rotation / opacity. With keyframes it edits the nearest one; without, it edits the base value.',
+  '关键帧列表：每个时间点一条，双击删除。想改某帧的样子，先把播放头挪到它附近。':
+    'Keyframe list: one row per time point, double-click to delete. To change a frame\u2019s look, move the playhead near it first.',
+  '撤销语义：一次拖动只留一条历史，按一次 Ctrl+Z 就回到拖动前，不用连按。':
+    'Undo semantics: one drag is one history entry, so a single Ctrl+Z returns to before the drag.',
+  '属性面板': 'Properties panel',
+  '右栏按图层类型变内容。每个分组都能折叠，收起状态会记住。':
+    'The right panel changes with the layer type. Every group collapses, and the collapsed state is remembered.',
+  '可调项': 'What you can adjust',
+  '内容、字号、字重、颜色、对齐、行高、字距、描边、文字底色、打字机动画（0–3 秒）':
+    'Content, size, weight, color, alignment, line height, letter spacing, stroke, text background, typewriter (0–3 s)',
+  '显示宽度、圆角': 'Display width, corner radius',
+  '形状': 'Shape',
+  '宽、高、填充色、圆角': 'Width, height, fill, corner radius',
+  '尺寸、主色 / 辅色、换个款式': 'Size, primary / secondary color, swap style',
+  '效果、数量（1–80）、大小、速度（0.2–3×）、主辅色交替、泡泡描边':
+    'Effect, count (1–80), size, speed (0.2–3×), alternate two colors, bubble stroke',
+  '序列（GIF / 视频 / 帧）': 'Sequence (GIF / video / frames)',
+  '显示宽度、圆角、循环起点、锐化、边缘平滑': 'Display width, corner radius, loop start, sharpen, edge smooth',
+  '画布（未选中图层时）': 'Canvas (no layer selected)',
+  '时长（0.5–10 秒）、背景（透明 / 纯色 / 线性 / 径向）、渐变角度':
+    'Duration (0.5–10 s), background (transparent / solid / linear / radial), gradient angle',
+  '右栏太窄时，把画布和右栏之间的分隔条往左拖；双击或按 Home 恢复默认宽度。':
+    'If the right panel feels narrow, drag the divider between canvas and panel to the left; double-click or press Home to reset the width.',
+  '「当前帧色彩」显示这一帧用得最多的颜色，并给出「这些颜色会直接写进 GIF」的提示，用来提前判断会不会掉色。':
+    '"Current frame colors" lists the most-used colors in this frame and notes that they are written into the GIF — a quick way to predict color loss.',
+  '简单版只保留内容 / 颜色 / 大小；动画预设、变换数值、关键帧列表、调色板都在专业版。':
+    'Simple keeps only content / color / size; motion presets, numeric transforms, the keyframe list and the palette live in Pro.',
+  '导出与质检': 'Export and quality check',
+  '导出不只是「存文件」：它按预设编码、按体积上限自动求解，并把 GIF 解码回来逐像素比对。':
+    'Export is more than "save a file": it encodes to the preset, auto-solves for the size cap, and decodes the GIF back for a pixel-by-pixel comparison.',
+  '入口：右上角「导出 GIF · Ctrl+E」，或顶栏主按钮。':
+    'Where: "Export GIF · Ctrl+E" at the top-right, or the primary button in the top bar.',
+  '编码器：gifski 高保真（推荐，跨帧共享调色板 + 时序抖动，每帧可用上千色）；gifenc 极速（草稿预览）；gifenc 小体积（限制 128 色，用来硬压上限）。':
+    'Encoder: gifski high fidelity (recommended; cross-frame shared palette plus temporal dithering, thousands of colors per frame); gifenc fast (draft preview); gifenc small (capped at 128 colors, for forcing a size limit).',
+  '质量：默认 85。实测 85 相对 90 体积小约三成、速度快一倍，而平均色差仍在人眼不可辨的范围内。':
+    'Quality: 85 by default. Measured against 90 it is about 30% smaller and twice as fast, while average color difference stays below human perception.',
+  '输出尺寸默认跟画布走。手动改到与画布不一致时，内容会等比缩放后居中、四周留边，面板会明确警告。':
+    'Output size follows the canvas by default. If you set it differently, content scales proportionally, centers with margins, and the panel warns you clearly.',
+  '自动压到上限：勾上后二分搜索质量 / 色数 / 帧率，最多 7 轮，进度里会标「第 N/7 轮」，不是卡死循环。':
+    'Auto-fit under the cap: searches quality / colors / frame rate for up to 7 passes; progress shows "pass N/7" so it never looks stuck.',
+  '取消：编码中关闭按钮会变成「取消编码」，进度条下也有一个。取消是真的停，后台 Worker 会被终止。':
+    'Cancel: while encoding the close button becomes "Cancel encoding", and there is another under the progress bar. Cancelling really stops — the background worker is terminated.',
+  '尺寸过大时按钮会直接禁用并给出建议：把尺寸降到 720 以内，或把帧率 / 时长调小。':
+    'If the size is too large the button is disabled with a suggestion: drop below 720, or reduce frame rate / duration.',
+  '报告指标': 'Report metric',
+  '含义': 'Meaning',
+  '怎么读': 'How to read it',
+  '实际导出大小': 'Actual file size',
+  '不超过预设上限；绿点表示还有余量，红点表示超了':
+    'Under the preset cap; a green dot means headroom, red means over',
+  '平均 ΔE': 'Average ΔE',
+  '整帧平均色差': 'Average color difference over the frame',
+  '<1 人眼不可分辨；1–3 细看可察觉；>3 明显偏色':
+    '<1 indistinguishable; 1–3 visible on close look; >3 clearly off',
+  '大面积观感': 'Wide-area appearance',
+  '<2 好；2–5 留意；>5 说明大面积偏色': '<2 good; 2–5 watch; >5 wide areas are off',
+  '单个像素最差': 'Worst single pixel',
+  '<4 好；4–8 留意；只有大面积高误差才算真问题':
+    '<4 good; 4–8 watch; only wide-area error is a real problem',
+  '渐变台阶的严重程度': 'Severity of gradient stepping',
+  '<18 平滑；18–40 留意；>40 明显色带': '<18 smooth; 18–40 watch; >40 visible banding',
+  '编码实际用到多少色': 'Colors actually used by the encoder',
+  '越接近 256 越细腻；明显偏低通常是被体积上限压下来的':
+    'Closer to 256 is finer; a low count usually means the size cap forced it down',
+  '报告不是估算：编码完会把 GIF 解码回像素，按每帧真实时间戳重新渲染基准帧，逐个像素算 CIEDE2000，并剔除半透明边缘这类无意义的比较。所以平均 ΔE 小于 1 时，可以直接当成「人眼看不出差别」。':
+    'The report is not an estimate: after encoding, the GIF is decoded back to pixels, baseline frames are re-rendered at each frame\u2019s real timestamp, CIEDE2000 is computed per pixel, and meaningless comparisons such as semi-transparent edges are excluded. So an average ΔE under 1 means the difference is invisible.',
+  '工程保存与恢复': 'Saving and restoring projects',
+  '改动会自动存到浏览器本地；换机器或备份走 .json。':
+    'Changes save to the browser automatically; use .json to move to another machine or back up.',
+  '自动保存：改动停手约 1.2 秒自动落盘，顶栏显示「已自动保存 HH:MM」；切到后台或关页面时会再兜底存一次。':
+    'Autosave: about 1.2 s after you stop, the project is written and the top bar shows "Saved HH:MM"; switching away or closing the page saves once more.',
+  '空画布不自动存：避免一进工作台就把上一次的好工程覆盖掉。':
+    'An empty canvas is never autosaved, so entering the studio cannot overwrite your previous good project.',
+  '有没落盘的改动时关标签页 / 刷新会弹确认，不会默默丢掉。':
+    'Closing the tab or reloading with unsaved changes asks for confirmation instead of dropping them silently.',
+  '继续上次的工程：首页有「继续上次工程」，进工作台后也可以用「工程 ▾ → 恢复上次保存」。':
+    'Resume: the home page offers "Resume last project", and in the studio "Project ▾ → Restore last save" works too.',
+  '导出 .json / 打开 .json：换机器和备份用。GIF、视频、图片序列的帧无法写进 json，恢复后要重新导入，提示会写明这一点。':
+    'Export / open .json: for moving machines and backups. GIF, video and image-sequence frames cannot be written into json and must be re-imported; the prompt says so.',
+  '本地存储写不进去（隐私模式或空间满）会如实报错，并建议改用「导出 .json」，不会假报成功。':
+    'If local storage fails (private mode or full), it reports the failure and suggests "Export .json" instead of pretending to succeed.',
+  '发布到平台': 'Publishing to platforms',
+  '导出的就是标准 GIF 文件，但群聊里必须以「表情」的方式添加，否则平台会把它转成静态图。':
+    'What you export is a standard GIF, but in chats it must be added as a sticker, otherwise the platform turns it into a still image.',
+  '场景': 'Scenario',
+  '做法': 'How to do it',
+  '小红书群聊 / 评论': 'Xiaohongshu group chat / comments',
+  '存相册 → 聊天框「表情」→ 添加自定义表情 → 选这张 GIF':
+    'Save to album → "Stickers" in the chat box → add a custom sticker → pick this GIF',
+  '抖音群聊 / 私信': 'Douyin group chat / DMs',
+  '同上，走表情面板；直接发图文作品会被压成静态封面':
+    'Same, via the sticker panel; posting it as a feed item compresses it to a static cover',
+  '微信表情开放平台': 'WeChat sticker open platform',
+  '240×240、透明底、≤500KB、≤3 秒；一套 8~24 张，须全部动态或全部静态':
+    '240×240, transparent, ≤500KB, ≤3 s; 8–24 stickers per set, all animated or all static',
+  '视频贴片': 'Video overlay',
+  '用抖音竖屏预设导出透明底 GIF，拖进剪映直接叠在画面上':
+    'Export a transparent GIF with the Douyin vertical preset and drop it onto your footage in CapCut',
+  '从相册当图片直接发会被压成静帧，这是平台行为，和文件本身无关。':
+    'Posting it from the album as a photo compresses it to a still — a platform behavior, not a problem with the file.',
+  '预设给的尺寸是表情面板的实际显示大小，做更大只是白占体积，加载更慢、更容易被转静态。':
+    'The preset size is the sticker panel\u2019s actual display size; going bigger only wastes bytes, loads slower and is more likely to be converted to static.',
+  '抖音竖屏预设导出后要保持透明底；若发布成图文，平台会把 GIF 转成静帧，动态只在视频里保留。':
+    'Keep the transparent background from the Douyin vertical preset; if you publish it as a feed post the platform converts GIFs to stills, and motion survives only in video.',
+  '快捷键': 'Keyboard shortcuts',
+  '在画布或时间轴上操作时生效；输入框里打字不会触发。':
+    'Active while working on the canvas or timeline; typing in an input field does not trigger them.',
+  '跳到开头 / 结尾（焦点在时间轴上时）': 'Jump to start / end (when the timeline has focus)',
+  '在当前位置插入关键帧（专业版）': 'Insert a keyframe at the playhead (Pro)',
+  '显示 / 关闭快捷键面板': 'Show / hide the shortcut panel',
+  '工作台里按 ? 随时唤出这张表。面板打开期间，后台的全局快捷键全部让路——在导出面板里按 Delete 不会删掉背后选中的图层。':
+    'Press ? anywhere in the studio to bring up this list. While an overlay is open, global shortcuts stand aside — pressing Delete in the export panel will not delete the layer behind it.',
+  '常见问题': 'FAQ',
+  '下面几条是最常遇到的「看起来坏了、其实是机制」的情况。':
+    'The most common "looks broken but is actually by design" cases.',
+  '导出的 GIF 发出去不动了': 'The exported GIF stops moving once posted',
+  '平台把它当静态图处理了。群聊要走「表情 / 贴纸」面板添加；正文里不动就改成 3 秒内的短循环，或改发视频。':
+    'The platform treated it as a still image. In chats add it through the sticker / emoji panel; if it freezes in a post, shorten the loop to under 3 s or post a video instead.',
+  '颜色还是有点偏': 'Colors still look slightly off',
+  '看报告里的平均 ΔE：小于 1 已经是人眼不可辨。GIF 只有 256 色，不可能无损；想再准一点把质量提到 90，代价是体积和耗时。':
+    'Check the average ΔE: under 1 is already imperceptible. GIF has only 256 colors and cannot be lossless; raising quality to 90 helps a little at the cost of size and time.',
+  '放大后画布好像被裁了': 'The canvas looks cropped after zooming',
+  '那是「能滚」，不是被裁。拖滚动条，或拖画布外的空白区域查看四周；点「适应」回到整幅可见。':
+    'That is scrolling, not cropping. Drag the scrollbars, or drag the empty area outside the canvas to inspect the edges; "Fit" brings the whole canvas back.',
+  '边缘有锯齿': 'Jagged edges',
+  'GIF 只支持 1bit 透明。给主体加描边，或换成不透明背景的预设；序列素材还可以开「边缘平滑」。':
+    'GIF supports only 1-bit transparency. Add a stroke to the subject, or switch to a preset with an opaque background; sequence media can also enable "Edge smooth".',
+  '导出按钮点不动': 'The export button is disabled',
+  '要么画布上没有可见图层，要么输出尺寸太大（帧缓存超过 256MB）。加内容，或把尺寸 / 帧率 / 时长调小。':
+    'Either no visible layer on the canvas, or the output is too large (frame cache over 256MB). Add content, or reduce size / frame rate / duration.',
+  '导入的 GIF 只剩一帧': 'The imported GIF has only one frame',
+  '「图片」按钮只收静态图，浏览器会把 GIF 首帧当静态图塞进来。动图请用「导入素材」，那里才会逐帧解码。':
+    'The "Image" button accepts stills only, and the browser feeds it the GIF\u2019s first frame. Use "Import media" for animation — that path decodes every frame.',
+  '在手机上太挤': 'It feels cramped on a phone',
+  '900px 以下会切成「内容 / 画布 / 属性」三块，一次显示一块。精细调整（关键帧、数值、时间轴高度）建议用电脑浏览器。':
+    'Below 900px the studio splits into content / canvas / properties, one at a time. Fine-tuning (keyframes, numbers, timeline height) is better on a desktop browser.',
+  '刷新后工程好像少东西': 'Something seems missing after a reload',
+  'GIF / 视频 / 图片序列的帧无法写进本地存档，恢复后需要重新导入；文字、形状、小物件、粒子都在。提示里会写明「不含序列素材」。':
+    'Frames of GIF / video / image sequences cannot be written into the local save and must be re-imported; text, shapes, stickers and particles are all there. The prompt notes "sequence media not included".',
 };
