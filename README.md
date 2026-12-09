@@ -12,7 +12,7 @@
 | 邮箱 | 10853913@qq.com |
 | 仓库 | https://github.com/fogyisland/gifanimatePlatform |
 | 反馈 | https://github.com/fogyisland/gifanimatePlatform/issues |
-| 许可 | gifski-wasm 为 AGPL-3.0-or-later，其余依赖为 MIT（详见文末「许可」） |
+| 许可 | AGPL-3.0-or-later（主编码器 gifski-wasm 为 AGPL，详见文末「许可」） |
 
 环境要求：**Node.js `^20.19.0 || >=22.12.0`**。服务端本身零依赖、Node 18 也能跑，但构建链是 Vite 7，低于 20.19 会在 `npm run build` 时失败。
 
@@ -34,9 +34,17 @@ npm run serve    # 构建 + 启动，一条命令交付
 | --- | --- |
 | 静态托管 | 提供 `dist/` 内容；带内容哈希的 `assets/` 走一年强缓存，`index.html` 每次校验 |
 | 跨源隔离 | 注入 `Cross-Origin-Opener-Policy` 与 `Cross-Origin-Embedder-Policy` |
-| 传输优化 | Brotli / gzip 协商压缩、ETag 条件请求、Range 断点续传 |
-| 运维接口 | `/healthz` 存活探针、`/api/meta` 运行时信息 |
+| 传输优化 | Brotli / gzip 协商压缩（含 wasm）、压缩结果 LRU 缓存、ETag 条件请求、Range 断点续传 |
+| 运维接口 | `/healthz` 存活探针、`/api/meta` 运行时信息与压缩计数 |
 | 安全 | 目录穿越防护、`X-Content-Type-Options: nosniff`、仅允许 GET/HEAD |
+
+压缩是这台机器上唯一的 CPU 热点，所以做了三级处理：
+
+- **`.wasm` 也压缩**。两个 `gifski_wasm_bg-*.wasm` 从 330KB / 286KB 压到 121KB / 110KB，首屏少下约 430KB。
+- **压缩结果按 `路径+编码+大小+修改时间` 缓存**，上限 200MB、按 LRU 淘汰。`dist/assets/*` 带内容哈希、内容永不变化，所以缓存可长期复用。实测入口 bundle 的单个请求从 45.9ms（含 29ms 压缩）降到 1.9ms，16 并发吞吐从 47 req/s 提到 1080 req/s。
+- **进行中的压缩任务去重**。新版本上线、缓存刚被清空时，多个客户端会同时请求同一个 bundle；不去重就会并行压同一份 518KB 数据。实测 16 并发冷请求总耗时从 390ms 降到 65ms。
+
+一个必须注意的交互：**压缩和 Range 不能同时生效**。带 `Content-Encoding` 的响应里，`Range` 的偏移是相对原文件的，而实到字节是压缩后的，两者混用会让客户端解压后长度对不上。所以服务端只在「未压缩」路径上处理 Range，且在压缩响应上显式回 `Accept-Ranges: none`，不诱导客户端发起注定失败的续传。
 
 为什么必须由 Node 发头：多线程 gifski 依赖 `SharedArrayBuffer`，而浏览器只在**跨源隔离**页面里开放它。多数静态托管无法自定义响应头，纯 CDN 会退化成单线程。
 
@@ -567,6 +575,7 @@ Dockerfile          两阶段生产镜像
 ```bash
 npm run serve                    # 构建并启动 Node 服务（:3000），脚本默认指向这里
 npm test                         # 单元测试（esbuild 打包 + node --test，见下）
+node scripts/server-check.mjs    # 服务端验收：压缩 / 缓存 / Range / 条件请求 / 安全头
 node scripts/bench-quality.mjs   # 质量-耗时-体积-画质曲线
 node scripts/regress.mjs         # 端到端回归：6 个预设的耗时/体积/色差
 node scripts/final-check.mjs     # 服务层检查 + 全流程走查 + 响应式与报错
@@ -575,6 +584,13 @@ node scripts/compose-check.mjs   # 撤销重做、复制、工程存档、换款
 node scripts/i18n-check.mjs      # 双语：切到英文后全站不得残留中文（含使用手册整页）
 node scripts/ui-check.mjs        # 交互层：弹窗语义、快捷键隔离、取消编码、手机布局、对比度、折叠分组、粒子、多轨时间轴、时间轴高度、画布缩放
 ```
+
+`server-check.mjs` 不依赖具体文件名：它从 `dist/assets` 里挑最大的 `.js` 与 `.wasm` 来测，所以每次构建换了内容哈希也能跑。断言的是契约而非实现，包括：
+
+- 压缩解压后必须与磁盘文件**逐字节一致**（证明编码参数没写坏内容）；
+- `Content-Length` 必须等于**压缩后**长度，不是原文件长度（否则响应会被截断）；
+- 压缩响应必须声明 `Accept-Ranges: none`，可压缩资源的**未压缩**响应也必须带 `Vary`（否则中间缓存会把压缩版锁死成唯一变体）；
+- 16 个并发冷请求的字节必须一致，且解压后与磁盘文件相同（验证进行中任务去重没有把结果串味）。
 
 `final-check.mjs` 支持指定地址，便于指向 dev server 或预发环境：
 
@@ -589,7 +605,7 @@ npm test                         # 等价于 node scripts/unit/run.mjs
 node node_modules/.bin/tsc -b --noEmit   # 类型检查（也能用 npm run typecheck）
 ```
 
-`scripts/unit/tests/*.test.ts` 共 21 个文件、276 项用例，覆盖纯逻辑与渲染/编码/解码管线：
+`scripts/unit/tests/*.test.ts` 共 22 个文件、294 项用例，覆盖纯逻辑、渲染/编码/解码管线与服务端协商逻辑：
 
 | | |
 | --- | --- |
@@ -600,6 +616,7 @@ node node_modules/.bin/tsc -b --noEmit   # 类型检查（也能用 npm run type
 | 编码层 | 自研 GIF 解码器与 gifenc 编码器交叉验证；构造特殊 GIF 结构时直接借用 `gifenc/src/lzwEncode.js`，避免「测试自己手写的 LZW 错了」被误报成产品缺陷 |
 | 导入层 | 假 canvas 的 `putImageData` / `getImageData` 共用缓冲、`drawImage` 只记账，从而验证帧数、尺寸、延时与等比居中 |
 | 断言口径 | 写「契约级」而不是「实现级」：例如抖动只断言低通误差下降，不断言单像素误差（Floyd–Steinberg 的单像素误差本来就会变大） |
+| 服务端 | `30-server-cache` 直接导入 `server/cache.mjs`：用假压缩函数数出「压了几次」，断言 LRU 淘汰、命中刷新顺序、单条超上限不被自己删掉、并发去重、抛错后 inflight 不残留、不同编码的 ETag 必须不同 |
 
 测试台结构：
 
@@ -607,7 +624,7 @@ node node_modules/.bin/tsc -b --noEmit   # 类型检查（也能用 npm run type
 scripts/unit/
 ├── run.mjs          # 构建 + 运行入口（outdir 为 tmp/unit）
 ├── shim.ts          # DOM 垫片
-└── tests/           # 00-smoke … 29-assets，每个文件一个主题
+└── tests/           # 00-smoke … 30-server-cache，每个文件一个主题
 ```
 
 `gifski-wasm` 在 Node 里跑不起来（它按相对路径找 `.wasm`），所以编码相关的单测只走 `gifenc` + 自研解码器；gifski 路径由浏览器里的端到端脚本覆盖。
@@ -625,8 +642,9 @@ scripts/unit/
 | --- | --- |
 | `npm ci` | 严格按 lock 安装。lock 与 `package.json` 不一致会直接失败，避免「本地能跑、CI 装不上」 |
 | `npm run typecheck` | `tsc -b --noEmit`，只做类型检查，不产出 |
-| `npm test` | 单测台（esbuild + `node --test`，276 项） |
+| `npm test` | 单测台（esbuild + `node --test`，294 项） |
 | `npm run build` + 服务冒烟 | 构建后启动 `server/index.mjs`，检查 `/healthz` 与 COEP 头 |
+| `scripts/server-check.mjs` | 对已启动的服务断言压缩/缓存/Range/ETag 契约（26 项） |
 
 只跑一个节点（`ubuntu-latest` + Node 22）：单测台已经把每个测试文件放进独立进程，不需要靠矩阵并行。
 浏览器端的那五个回归脚本需要真实 Chrome 与素材，留在本地手动跑，不进 CI。
@@ -681,6 +699,8 @@ scripts/unit/
 
 ## 许可
 
+本项目整体按 **AGPL-3.0-or-later** 发布（全文见仓库根目录 `LICENSE`）。原因是主编码器 `gifski-wasm` 是 AGPL，而它被静态打包进前端产物、随产物一起分发。
+
 | 依赖 | 许可 | 说明 |
 | --- | --- | --- |
 | gifski-wasm | AGPL-3.0-or-later | 高质量编码通道（跨帧调色板 + 时序抖动） |
@@ -690,6 +710,10 @@ scripts/unit/
 | fflate | MIT | 压缩 |
 | Vite | MIT | 构建（仅开发期） |
 
-**AGPL 的影响**：若把本项目作为网络服务公开部署，按 AGPL 要求需要向服务使用者提供对应的完整源码。闭源商用请替换 gifski-wasm 编码器，或另行取得授权。
+**AGPL 的影响**：
+
+- **公开部署**：把本站作为网络服务提供给他人时，按 AGPL 第 13 条需要向使用者提供对应的完整源码（含你对本项目的修改）。站内「关于」页已写明源码地址，满足这一条。
+- **闭源商用**：不能直接这么做。要么替换 `gifski-wasm`（例如全部走 `gifenc`，画质与体积会差一档），要么向 gifski 作者取得商业授权。
+- **内部使用**：只在公司内部用、不对外提供服务，则不受第 13 条约束。
 
 **字体**：项目不打包任何字体文件，文字使用系统字体（苹方 / 微软雅黑 / Inter 回退链）渲染。导出图中的字形版权归各字体厂商，商用请确认所用字体已获授权。

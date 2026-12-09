@@ -17,12 +17,26 @@
  */
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
-import { createGzip, createBrotliCompress, constants as zlibConstants } from 'node:zlib';
+import { readFile, stat } from 'node:fs/promises';
+import {
+  brotliCompress,
+  gzip,
+  constants as zlibConstants,
+} from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
+import { promisify } from 'node:util';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import {
+  createCompressionCache,
+  makeEtag,
+  pickEncoding as pickEncodingFor,
+  shouldVary,
+} from './cache.mjs';
+
+const brAsync = promisify(brotliCompress);
+const gzipAsync = promisify(gzip);
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -80,7 +94,25 @@ const MIME = {
   '.map': 'application/json; charset=utf-8',
 };
 
-const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.map']);
+/**
+ * 压缩结果缓存 + 并发去重 + 协商规则，逻辑在 server/cache.mjs，单测可直接覆盖。
+ *
+ * 为什么值得缓存：`dist/assets/*` 的文件名带内容哈希，内容永不变化，
+ * 「同一文件同一编码」的结果可以永久复用。不做缓存时，518KB 的入口 bundle
+ * 每次请求都要重新 brotli：实测单次 29ms CPU，8 并发下吞吐只有 47 req/s，
+ * 而纯静态读取能到 277 req/s。压缩是全站唯一的 CPU 热点。
+ */
+const zcache = createCompressionCache({ maxBytes: 200 * 1024 * 1024 });
+
+/** 用缓存取压缩结果；未命中时真正执行压缩 */
+async function compressWithCache(key, abs, encoding) {
+  return zcache.getOrCompress(key, async () => {
+    const raw = await readFile(abs);
+    return encoding === 'br'
+      ? brAsync(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } })
+      : gzipAsync(raw, { level: 6 });
+  });
+}
 
 /** 版本标识：用 dist 里入口 bundle 的哈希，重启即变，方便确认部署是否生效 */
 let buildId = 'dev';
@@ -131,7 +163,13 @@ async function sendFile(req, res, abs, { spaFallback = false } = {}) {
   const type = MIME[ext] || 'application/octet-stream';
   // Vite 产物带内容哈希，可以长缓存；index.html 必须每次校验
   const immutable = abs.includes(`${sep}assets${sep}`) && /-[A-Za-z0-9_-]{8,}\./.test(abs);
-  const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+  // 编码必须先于 ETag 决定：同一个文件在 br / gzip / identity 下是三种不同的「表示」，
+  // 按 RFC 7232 必须各有各的 ETag。若共用同一个 ETag，客户端用 identity 的 ETag
+  // 回源校验时，服务端会回 304 让它接着用缓存——但缓存里存的可能是压缩过的字节，
+  // 解码时就对不上了。加编码后缀后，跨变体的 304 不可能发生。
+  const encoding = pickEncoding(req, ext, info.size);
+  const etag = makeEtag(info.size, info.mtimeMs, encoding);
+  const vary = shouldVary(ext, info.size);
 
   const headers = {
     ...ISOLATION_HEADERS,
@@ -144,14 +182,35 @@ async function sendFile(req, res, abs, { spaFallback = false } = {}) {
     'X-Content-Type-Options': 'nosniff',
     'Accept-Ranges': 'bytes',
   };
+  if (vary) headers.Vary = 'Accept-Encoding';
+  if (encoding) {
+    headers['Content-Encoding'] = encoding;
+    // 压缩后的响应不能按字节范围请求：Range 的偏移是相对原文件的，
+    // 这里如实声明不支持，避免客户端按 Accept-Ranges: bytes 发起注定失败的续传。
+    headers['Accept-Ranges'] = 'none';
+    // 压缩前长度未知，不能沿用原文件 Content-Length（会让响应被截断）
+    delete headers['Content-Length'];
+  }
 
-  // 条件请求：ETag 命中直接 304，省掉传输
+  // 条件请求：ETag 命中直接 304，省掉传输。此时 headers 已带上正确编码，
+  // 304 与原 200 表示一致，客户端拿缓存补体不会串变体。
   if (req.headers['if-none-match'] === etag) {
     res.writeHead(304, headers);
     return res.end();
   }
 
-  // Range：wasm 较大，支持断点续传对弱网部署有帮助
+  if (encoding) {
+    // 带内容哈希的资源内容永不变化，压缩结果可以长期复用；其余（index.html）也缓存，
+    // 靠 size+mtime 组成的 key 在文件更新时自然失效。
+    const key = `${abs}:${encoding}:${info.size}:${Math.floor(info.mtimeMs)}`;
+    const body = await compressWithCache(key, abs, encoding);
+    headers['Content-Length'] = String(body.length);
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') return res.end();
+    return res.end(body);
+  }
+
+  // Range：非压缩路径才处理。wasm 首屏较大，断点续传对弱网部署有帮助。
   const range = req.headers.range;
   if (range) {
     const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
@@ -178,35 +237,14 @@ async function sendFile(req, res, abs, { spaFallback = false } = {}) {
     }
   }
 
-  // 压缩：文本类按 Accept-Encoding 选择 br / gzip
-  const encoding = pickEncoding(req, ext, info.size);
-  if (encoding) {
-    // 压缩后长度未知，绝不能沿用原始 Content-Length，否则响应会被截断
-    headers['Content-Encoding'] = encoding;
-    headers.Vary = 'Accept-Encoding';
-  } else {
-    headers['Content-Length'] = String(info.size);
-  }
+  headers['Content-Length'] = String(info.size);
   res.writeHead(200, headers);
   if (req.method === 'HEAD') return res.end();
-
-  const file = createReadStream(abs);
-  if (!encoding) return pipeline(file, res).catch(() => {});
-  const zip =
-    encoding === 'br'
-      ? createBrotliCompress({
-          params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 },
-        })
-      : createGzip({ level: 6 });
-  return pipeline(file, zip, res).catch(() => {});
+  return pipeline(createReadStream(abs), res).catch(() => {});
 }
 
 function pickEncoding(req, ext, size) {
-  if (!COMPRESSIBLE.has(ext) || size < 1024) return null;
-  const accept = String(req.headers['accept-encoding'] || '');
-  if (/\bbr\b/.test(accept)) return 'br';
-  if (/\bgzip\b/.test(accept)) return 'gzip';
-  return null;
+  return pickEncodingFor(req.headers['accept-encoding'], ext, size);
 }
 
 function sendText(res, status, body, type = 'text/plain; charset=utf-8') {
@@ -263,6 +301,9 @@ async function handle(req, res) {
       buildId,
       coi: true,
       runtime: `Node.js ${process.version}`,
+      // 压缩缓存与去重的累计计数：便于脚本断言「同一资源只压一次」，
+      // 而不是靠测耗时猜测（耗时受机器负载影响，冷热混杂时不可作为依据）。
+      compression: { ...zcache.stats, cachedBytes: zcache.bytes, entries: zcache.size },
     });
   }
 

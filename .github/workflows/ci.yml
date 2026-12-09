@@ -45,10 +45,12 @@ jobs:
         run: npm run build
 
       # 服务端不需要第三方依赖，构建完能起来就说明 dist 与入口是配套的。
+      # PID 写进文件：每个 run 步骤是独立 shell，变量不会跨步骤保留。
+      # 后台进程必须重定向输出，否则它持有 stdout 管道会让该步骤一直挂到超时。
       - name: 服务冒烟
         run: |
-          node server/index.mjs &
-          SERVER_PID=$!
+          node server/index.mjs > /tmp/server.log 2>&1 </dev/null &
+          echo $! > /tmp/server.pid
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3000/healthz > /tmp/health.json; then
               break
@@ -58,4 +60,17 @@ jobs:
           cat /tmp/health.json
           # 跨源隔离头是多线程 gifski 的前提，缺了就静默退化成单线程
           curl -fsSI http://127.0.0.1:3000/ | grep -i 'cross-origin-embedder-policy: credentialless'
-          kill $SERVER_PID
+
+      # 压缩、缓存、Range、条件请求的契约检查，复用上一步已启动的服务。
+      # 它断言解压后字节一致、压缩响应不声称支持 Range 等，
+      # 这些错误在浏览器里表现为「偶发白屏 / wasm 加载失败」，很难从现象反推。
+      - name: 服务端契约检查
+        run: node scripts/server-check.mjs
+
+      - name: 打印服务日志
+        if: always()
+        run: cat /tmp/server.log || true
+
+      - name: 关闭服务
+        if: always()
+        run: kill "$(cat /tmp/server.pid)" 2>/dev/null || true
