@@ -13,6 +13,7 @@
     "start": "node server/index.mjs",
     "serve": "npm run build && node server/index.mjs",
     "preview": "vite preview",
+    "test": "node scripts/unit/run.mjs",
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {

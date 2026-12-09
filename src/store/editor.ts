@@ -13,6 +13,12 @@ export const assetStore = new Map<string, Asset>();
 
 const defaultTransform: TransformState = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 };
 
+/** 播放头时间必须落在 [0, duration]：改时长、载入工程、跳帧都走这一条 */
+function clampTime(time: number, duration: number): number {
+  if (!(duration > 0)) return 0;
+  return Math.min(duration, Math.max(0, time));
+}
+
 /**
  * 「本次连续交互是否已经提交过历史」的标记。
  *
@@ -290,7 +296,9 @@ export const useEditor = create<EditorState>((set, get) => {
           : scene.background;
 
       set((st) => ({
-        presetId: id,
+        // 存 getPreset 归一化后的 id：传进来的 id 可能不存在（旧工程、手工改过的存档），
+        // 存原值会让下拉框显示空白，而几何其实已经回退成第一个预设。
+        presetId: p.id,
         scene: {
           ...scene,
           width: p.width,
@@ -300,21 +308,31 @@ export const useEditor = create<EditorState>((set, get) => {
           background,
           layers: scene.layers.map(scaleLayer),
         },
+        time: clampTime(st.time, p.duration),
         history: [...st.history, snapshot()].slice(-MAX_HISTORY),
         future: [],
       }));
     },
 
     setScene: (patch) => {
-      set((st) => ({
-        scene: { ...st.scene, ...patch },
-        history: [...st.history, snapshot()].slice(-MAX_HISTORY),
-        future: [],
-      }));
+      set((st) => {
+        const scene = { ...st.scene, ...patch };
+        return {
+          scene,
+          // 时长调短后播放头可能落在末尾之外（界面上会显示 2.90s / 1.00s，
+          // 时间轴播放头跑到轨道外面）。改时长时把时间一起收回区间内。
+          time: clampTime(st.time, scene.duration),
+          history: [...st.history, snapshot()].slice(-MAX_HISTORY),
+          future: [],
+        };
+      });
     },
 
     setSceneSilent: (patch) => {
-      set((st) => ({ scene: { ...st.scene, ...patch } }));
+      set((st) => {
+        const scene = { ...st.scene, ...patch };
+        return { scene, time: clampTime(st.time, scene.duration) };
+      });
     },
 
     setTime: (time) => set({ time }),
@@ -375,8 +393,15 @@ export const useEditor = create<EditorState>((set, get) => {
       // 同样不能 JSON 深拷贝：序列图层的 frames 会变成空对象
       const copy: Layer = cloneLayer(src);
       copy.id = uid('layer');
-      copy.name = tr('{0} 副本', (src.name));
-      copy.base = { ...copy.base, x: copy.base.x + 24, y: copy.base.y + 24 };
+      copy.name = tr('{0} 副本', src.name);
+      // 有关键帧的图层渲染时**只认关键帧**，只偏移 base 是白改：
+      // 副本会精确压在原件上，用户点「复制」看不出任何反应。
+      // 所以关键帧层要连关键帧一起挪（base 也挪，取消动画后才不会跳回原位）。
+      const shift = (v: TransformState) => ({ ...v, x: v.x + 24, y: v.y + 24 });
+      copy.base = shift(copy.base);
+      if (copy.keyframes.length) {
+        copy.keyframes = copy.keyframes.map((k) => ({ ...k, x: k.x + 24, y: k.y + 24 }));
+      }
       get().addLayer(copy);
     },
 
@@ -438,7 +463,7 @@ export const useEditor = create<EditorState>((set, get) => {
     },
 
     addKeyframe: (id, t) => {
-      const time = t ?? get().time;
+      const time = clampTime(t ?? get().time, get().scene.duration);
       set((st) => ({
         scene: {
           ...st.scene,

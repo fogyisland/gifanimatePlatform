@@ -403,7 +403,60 @@ function pickCoverTime(
   return bestT;
 }
 
-/** 用 gifenc 编码：逐帧或全局调色板，可加 Oklab 抖动 */async function encodeGifenc(
+/**
+ * 建立跨帧共享色板。
+ *
+ * 只拿首帧建板有两个坑：
+ * 1. 首帧没出现的颜色（后面才淡入的品牌色）会被挤到最近的色上，整段偏色；
+ * 2. 首帧完全不透明时（图层恰好盖满画布），gifenc 的 oneBitAlpha 量化
+ *    产出的色板里根本没有 alpha=0 项，`findTransparentIndex` 返回 -1，
+ *    后面帧的透明区域会被 applyPalette 映射成某个实色 → 白底实心块。
+ *    实测「首帧全不透明、第二帧露出透明边」时透明直接失效。
+ *
+ * 所以这里均匀抽若干帧合并成一份数据再量化，并保证透明模式下色板里
+ * 一定有一个 alpha=0 项（先给透明色预留一个槽位）。
+ */
+function buildPalette(
+  frames: Uint8Array[],
+  maxColors: number,
+  fmt: string,
+  transparent: boolean,
+  quantize: (rgba: Uint8Array, max: number, o?: Record<string, unknown>) => number[][]
+): number[][] {
+  const slots = transparent ? Math.max(2, maxColors - 1) : maxColors;
+
+  // 抽帧：最多 6 帧，够覆盖「后面才出现的颜色 / 透明区」，又不会让合并缓冲过大
+  const sampleCount = Math.min(6, frames.length);
+  const samples: Uint8Array[] = [];
+  for (let i = 0; i < sampleCount; i++) {
+    samples.push(frames[Math.round((i * (frames.length - 1)) / Math.max(1, sampleCount - 1))]);
+  }
+  let data = samples[0];
+  if (samples.length > 1) {
+    const total = samples.reduce((n, f) => n + f.length, 0);
+    data = new Uint8Array(total);
+    let off = 0;
+    for (const f of samples) {
+      data.set(f, off);
+      off += f.length;
+    }
+  }
+
+  const palette = quantize(data, slots, {
+    format: fmt,
+    oneBitAlpha: transparent,
+  });
+
+  if (transparent && findTransparentIndex(palette) < 0) {
+    // 补一个全透明色。RGB 归零：GIF 的透明索引只看索引本身，
+    // 但某些解码器会把 RGB 当作预乘值显示，留黑色最安全。
+    palette.push([0, 0, 0, 0]);
+  }
+  return palette;
+}
+
+/** 用 gifenc 编码：逐帧或全局调色板，可加 Oklab 抖动（导出给单测做透明回归） */
+export async function encodeGifenc(
   frames: Uint8Array[],
   width: number,
   height: number,
@@ -412,8 +465,12 @@ function pickCoverTime(
   dither: boolean,
   transparent: boolean
 ): Promise<Uint8Array> {
-  const gifenc = await import('gifenc');
-  const { GIFEncoder, quantize, applyPalette } = gifenc as unknown as {
+  const mod = (await import('gifenc')) as unknown as Record<string, unknown>;
+  // Node 直接 import 这个 CJS 包时，导出挂在 default 上（命名导出探测不到 minified 的赋值）；
+  // 浏览器/Vite 里则是扁平命名导出。两种都认，否则单测和 SSR 路径会拿到 undefined。
+  const gifenc = (
+    typeof mod.GIFEncoder === 'function' ? mod : (mod.default as Record<string, unknown>)
+  ) as unknown as {
     GIFEncoder: (o?: { auto?: boolean }) => {
       writeFrame: (i: Uint8Array, w: number, h: number, o: Record<string, unknown>) => void;
       finish: () => void;
@@ -422,19 +479,18 @@ function pickCoverTime(
     quantize: (rgba: Uint8Array, max: number, o?: Record<string, unknown>) => number[][];
     applyPalette: (rgba: Uint8Array, p: number[][], fmt?: string) => Uint8Array;
   };
+  const { GIFEncoder, quantize, applyPalette } = gifenc;
 
   const delay = Math.round(1000 / fps);
   const gif = GIFEncoder();
   const fmt = transparent ? 'rgba4444' : 'rgb565';
 
-  // 用首帧建立全局色板，后续帧共享，减少体积波动
-  const palette = quantize(frames[0], maxColors, {
-    format: fmt,
-    oneBitAlpha: transparent ? true : false,
-  });
+  // 跨帧共享一份色板：体积稳定、颜色不随帧跳变。
+  // 注意不能用「首帧」单独建板，见 buildPalette 注释。
+  const palette = buildPalette(frames, maxColors, fmt, transparent, quantize);
 
-  // 只有色板里真的有全透明色时才启用 GIF 透明索引，
-  // 否则会把某个实色误标成透明
+  // 透明模式下色板里一定含全透明项（buildPalette 会补），
+  // 只有它真的存在时才启用 GIF 透明索引，否则会把某个实色误标成透明
   const transparentIndex = transparent ? findTransparentIndex(palette) : -1;
   const useTransparency = transparentIndex >= 0;
 
@@ -444,8 +500,8 @@ function pickCoverTime(
       rgba = snapAlpha(rgba);
     }
     let indices: Uint8Array;
-    if (dither && !useTransparency) {
-      indices = ditherToPalette(rgba, palette, width, height);
+    if (dither) {
+      indices = ditherToPalette(rgba, palette, width, height, useTransparency ? transparentIndex : -1);
     } else {
       indices = applyPalette(rgba, palette, fmt);
     }
@@ -483,19 +539,32 @@ function findTransparentIndex(palette: number[][]): number {
   return -1;
 }
 
-/** Oklab 空间的 Floyd–Steinberg 抖动，比 RGB 空间抖动更少偏色 */
+/**
+ * Oklab 空间的 Floyd–Steinberg 抖动，比 RGB 空间抖动更少偏色。
+ *
+ * `transparentIndex` 是透明槽在色板里的下标（不透明时为 -1）。
+ * 早先这里写死「透明像素走索引 0」，只有在色板恰好把透明色排在第 0 位时才成立；
+ * 跨帧建板后透明槽是补在**末尾**的，索引 0 是一个真实颜色，于是透明区被涂实、
+ * 不透明区反而可能被抖到透明槽上打出洞。调用方必须把真实下标传进来。
+ */
 export function ditherToPalette(
   rgba: Uint8Array,
   palette: number[][],
   width: number,
-  height: number
+  height: number,
+  transparentIndex = -1
 ): Uint8Array {
   const n = width * height;
   const out = new Uint8Array(n);
 
   // 预计算调色板 Oklab
   const pal = palette.map((c) => rgbToOklab(c[0], c[1], c[2]));
-  const palHasAlpha = palette[0].length >= 4;
+  // 透明槽不能参与最近色搜索：它的 RGB 是 0，深色像素会被吸过去，变成一个个洞
+  const candidates: number[] = [];
+  for (let k = 0; k < pal.length; k++) {
+    if (k !== transparentIndex && pal[k]) candidates.push(k);
+  }
+  const searchable = candidates.length ? candidates : pal.map((_, k) => k);
 
   // 浮点误差缓冲（Oklab 三通道）
   const errL = new Float32Array(n);
@@ -507,8 +576,8 @@ export function ditherToPalette(
       const i = y * width + x;
       const pi = i * 4;
 
-      if (palHasAlpha && rgba[pi + 3] < 128) {
-        out[i] = 0;
+      if (transparentIndex >= 0 && rgba[pi + 3] < 128) {
+        out[i] = transparentIndex;
         continue;
       }
 
@@ -517,9 +586,9 @@ export function ditherToPalette(
       const a = L[1] + errA[i];
       const b = L[2] + errB[i];
 
-      let best = 0;
+      let best = searchable[0];
       let bestD = Infinity;
-      for (let k = 0; k < pal.length; k++) {
+      for (const k of searchable) {
         const p = pal[k];
         const dl = l - p[0];
         const da = a - p[1];
@@ -999,7 +1068,6 @@ export async function encodeToTargetSize(
   // 用最快的编码器（gifenc，纯 JS）先探底：目标体积到底可不可达。
   // 不可达时就没必要在 gifski 上二分 5~7 轮——实测那会让用户干等 80 秒。
   const probe = await attempt(60, opts.outWidth, opts.outHeight, opts.fps, 'gifenc-small');
-  tries++;
 
   if (probe.usedBytes <= targetBytes) {
     // 可达：在 gifski 上二分质量，取体积内的最高画质
@@ -1008,7 +1076,6 @@ export async function encodeToTargetSize(
     let bestFit: EncodeResult | null = null;
 
     const floorRes = await attempt(10, opts.outWidth, opts.outHeight, opts.fps, opts.preset);
-    tries++;
     if (floorRes.usedBytes <= targetBytes) {
       bestFit = floorRes;
     } else {
@@ -1018,7 +1085,6 @@ export async function encodeToTargetSize(
     while (hi - lo > 2 && tries < MAX_ATTEMPTS) {
       const mid = Math.round((lo + hi) / 2);
       const res = await attempt(mid, opts.outWidth, opts.outHeight, opts.fps, opts.preset);
-      tries++;
       if (res.usedBytes <= targetBytes) {
         bestFit = res;
         lo = mid;
@@ -1045,7 +1111,6 @@ export async function encodeToTargetSize(
   ]) {
     ensureLive(opts.signal);
     const res = await attempt(50, opts.outWidth, opts.outHeight, fps, opts.preset);
-    tries++;
     if (res.usedBytes <= targetBytes) {
       return withWarnings(res, tr('已把帧率降到 {0} fps 以满足 {1} KB 上限', (fps), (kb)), tries);
     }

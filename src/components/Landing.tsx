@@ -202,7 +202,7 @@ export default function Landing({
               <div className="stat-cap">{tr('实测平均色差，人眼不可辨')}</div>
             </div>
             <div>
-              <div className="stat-big">{tr('8 类预设')}</div>
+              <div className="stat-big">{tr('9 类预设')}</div>
               <div className="stat-cap">{tr('覆盖小红书 / 微信 / 抖音 / 通用场景')}</div>
             </div>
             <div>

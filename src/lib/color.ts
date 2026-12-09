@@ -128,10 +128,20 @@ export function deltaE2000(lab1: [number, number, number], lab2: [number, number
     0.2 * Math.cos(4 * hbarP - (63 * Math.PI) / 180);
 
   const dTheta = (30 * Math.PI) / 180 * Math.exp(-Math.pow(((hbarP * 180) / Math.PI - 275) / 25, 2));
-  const Rc = 2 * Math.sqrt(Math.pow(Cbar, 7) / (Math.pow(Cbar, 7) + 6103515625));
-  const Sl = 1 + (0.015 * Math.pow(L1 + L2 - 100, 2)) / Math.sqrt(20 + Math.pow((L1 + L2) / 2 - 100, 2));
-  const Sc = 1 + 0.045 * Cbar;
-  const Sh = 1 + 0.015 * Cbar * T;
+  // 明度权重 Sl 用的是「平均明度与 50 的差」，标准式：
+  //   Sl = 1 + 0.015·(L̄-50)² / sqrt(20 + (L̄-50)²)
+  // 之前写成 (L1+L2-100)²，等于把 (L̄-50)² 乘了 4 倍，
+  // 明度差一大的样本（深色品牌色、黑白对比）ΔE 会被系统性压低。
+  const Lbar = (L1 + L2) / 2;
+  const dLbar = Lbar - 50;
+  const Sl = 1 + (0.015 * dLbar * dLbar) / Math.sqrt(20 + dLbar * dLbar);
+  // 彩度 / 色相权重、以及 Rc 的幂次都必须用**经过 G 校正**的平均彩度 C̄'。
+  // 只有 G 的判定用校正前的 C̄。早先 Sc/Sh/Rc 都用了 C̄，
+  // 高彩度样本（红→蓝、窄色域品牌色）ΔE 会偏 5%~8%。
+  const CbarP = (C1p + C2p) / 2;
+  const Rc = 2 * Math.sqrt(Math.pow(CbarP, 7) / (Math.pow(CbarP, 7) + 6103515625));
+  const Sc = 1 + 0.045 * CbarP;
+  const Sh = 1 + 0.015 * CbarP * T;
   const Rt = -Math.sin(2 * dTheta) * Rc;
 
   const dL2 = dLp / (kL * Sl);
@@ -184,7 +194,9 @@ export function hexToRgb(hex: string): RGB {
 }
 
 export function rgbToHex(r: number, g: number, b: number): string {
-  return '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  // 取整 + 夹到 0~255：滑块、混色、增强管线都可能送进 255.6 这种值，
+  // 直接 Math.round 会得到 256 → '100' → 生成 7 位的非法色号。
+  return '#' + [r, g, b].map((v) => Math.min(255, Math.max(0, Math.round(v))).toString(16).padStart(2, '0')).join('');
 }
 
 /** 相对亮度 / WCAG 对比度，用于自动选择文字色 */

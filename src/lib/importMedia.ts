@@ -85,17 +85,26 @@ async function seekTo(video: HTMLVideoElement, t: number): Promise<void> {
   });
 }
 
-/** 目标尺寸：不超过 maxDim，且总面积在导入预算内 */
-function planSize(w: number, h: number, maxDim: number): { w: number; h: number } {
+/**
+ * 目标尺寸：不超过 maxDim，且「实际要保留的帧数」能装进导入预算。
+ *
+ * 早先这里无条件按 240 帧（HARD_FRAME_CAP）来算，于是只导入 2 张图、
+ * 或 3 秒短视频时也被压到 418px —— 用户明明有 1024 的素材，却被无谓降清。
+ * 现在按调用方真正需要的帧数算：帧少就少缩，帧多才继续缩。
+ */
+function planSize(w: number, h: number, maxDim: number, wantedFrames: number): { w: number; h: number } {
   let scale = Math.min(1, maxDim / Math.max(w, h));
   let tw = Math.round(w * scale);
   let th = Math.round(h * scale);
 
+  // 需要的帧数本身也不该超过硬上限
+  const need = Math.max(1, Math.min(HARD_FRAME_CAP, Math.round(wantedFrames) || 1));
   const cap = maxImportFrames(tw, th);
-  if (cap < HARD_FRAME_CAP) {
-    // 尺寸太大导致放不下足够帧数，继续缩
-    const need = Math.sqrt(IMPORT_FRAME_BUDGET / (HARD_FRAME_CAP * 4));
-    scale = Math.min(scale, need / Math.max(w, h));
+  if (cap < need) {
+    // 尺寸太大，装不下这么多帧：按面积开方继续缩
+    const maxArea = IMPORT_FRAME_BUDGET / (need * 4);
+    const targetScale = Math.sqrt(maxArea / Math.max(1, w * h));
+    scale = Math.min(scale, targetScale);
     tw = Math.max(16, Math.round(w * scale));
     th = Math.max(16, Math.round(h * scale));
   }
@@ -171,14 +180,19 @@ export async function videoToFrames(file: File, opts: ImportOptions = {}): Promi
     if (!Number.isFinite(duration) || duration <= 0) throw new Error(tr('无法读取视频时长'));
 
     const seconds = opts.maxSeconds && opts.maxSeconds > 0 ? Math.min(duration, opts.maxSeconds) : duration;
-    const { w: tw, h: th } = planSize(vw, vh, maxDim);
+    // 先按目标帧率算出想要多少帧，再据此定尺寸：帧少不必为了「装得下 240 帧」而白白降清
+    const wanted = Math.max(2, Math.round(seconds * fps));
+    const { w: tw, h: th } = planSize(vw, vh, maxDim, wanted);
     // 目标尺寸固定，画布只创建一次；每帧复用它，避免几十次 createElement
     const { ctx } = canvasOf(tw, th);
 
     const budget = Math.min(HARD_FRAME_CAP, maxImportFrames(tw, th));
-    const wanted = Math.max(2, Math.round(seconds * fps));
     const total = Math.min(wanted, budget);
     const step = seconds / total;
+    // 每帧占的时长按「实际抽帧间隔」算，而不是 1000/fps。
+    // 帧数被预算压缩时（10 秒视频只要 80 帧），按 fps 算会让整段素材变快，
+    // 导入后播放时长比原视频短一截。正常情况 step≈1/fps，两者一致。
+    const frameDelayMs = Math.round(step * 1000);
 
     const frames: ImageData[] = [];
     const delays: number[] = [];
@@ -222,7 +236,7 @@ export async function videoToFrames(file: File, opts: ImportOptions = {}): Promi
           // 一次渲染循环里可能跨过多个目标时间点，逐个补齐
           while (next < total && meta.mediaTime >= targetAt(next)) {
             frames.push(fitFrame(ctx, video, vw, vh, tw, th));
-            delays.push(Math.round(1000 / fps));
+            delays.push(frameDelayMs);
             opts.onProgress?.(frames.length, total);
             next++;
           }
@@ -231,7 +245,7 @@ export async function videoToFrames(file: File, opts: ImportOptions = {}): Promi
             // 视频提前结束，剩下的帧用最后一帧补齐，避免播放器把尾巴截掉
             while (next < total) {
               frames.push(fitFrame(ctx, video, vw, vh, tw, th));
-              delays.push(Math.round(1000 / fps));
+              delays.push(frameDelayMs);
               next++;
             }
             opts.onProgress?.(total, total);
@@ -267,7 +281,7 @@ export async function videoToFrames(file: File, opts: ImportOptions = {}): Promi
     for (let i = 0; i < total; i++) {
       await seekTo(video, targetAt(i));
       frames.push(fitFrame(ctx, video, vw, vh, tw, th));
-      delays.push(Math.round(1000 / fps));
+      delays.push(frameDelayMs);
       opts.onProgress?.(i + 1, total);
     }
 
@@ -354,7 +368,8 @@ export async function imagesToFrames(
 
   const first = await createImageBitmap(list[0]);
   const maxDim = opts.maxDim ?? 1024;
-  const { w: tw, h: th } = planSize(first.width, first.height, maxDim);
+  // 文件数就是期望帧数：先按它算尺寸，只导入 2 张时不必压到 418px
+  const { w: tw, h: th } = planSize(first.width, first.height, maxDim, list.length);
   first.close();
   const { ctx } = canvasOf(tw, th);
 
@@ -370,7 +385,9 @@ export async function imagesToFrames(
     const bmp = await createImageBitmap(picked[i]);
     frames.push(fitFrame(ctx, bmp, bmp.width, bmp.height, tw, th));
     bmp.close();
-    delays.push(Math.round(per));
+    // 抽稀时每保留一帧要覆盖被丢掉的那几帧，否则整段素材会变短变快：
+    // 200 张 12fps（原 16.7s）按预算抽到 67 帧，仍按 83ms 算就只剩 5.6s。
+    delays.push(Math.round(per * step));
     opts.onProgress?.(i + 1, picked.length);
   }
 

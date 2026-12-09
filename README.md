@@ -562,6 +562,7 @@ Dockerfile          两阶段生产镜像
 
 ```bash
 npm run serve                    # 构建并启动 Node 服务（:3000），脚本默认指向这里
+npm test                         # 单元测试（esbuild 打包 + node --test，见下）
 node scripts/bench-quality.mjs   # 质量-耗时-体积-画质曲线
 node scripts/regress.mjs         # 端到端回归：6 个预设的耗时/体积/色差
 node scripts/final-check.mjs     # 服务层检查 + 全流程走查 + 响应式与报错
@@ -576,6 +577,36 @@ node scripts/ui-check.mjs        # 交互层：弹窗语义、快捷键隔离、
 ```bash
 BASE=http://localhost:5199 node scripts/final-check.mjs
 ```
+
+### 单元测试
+
+```bash
+npm test                         # 等价于 node scripts/unit/run.mjs
+node node_modules/.bin/tsc -b --noEmit   # 类型检查（也能用 npm run typecheck）
+```
+
+`scripts/unit/tests/*.test.ts` 共 21 个文件、276 项用例，覆盖纯逻辑与渲染/编码/解码管线：
+
+| | |
+| --- | --- |
+| 运行方式 | 不引 vitest / jest：esbuild 把每个测试文件各打成一个 `.mjs`，交给 `node --test` |
+| 进程隔离 | 每个测试文件独立进程，模块级状态（历史栈、粒子缓存、i18n 语言）不会互相污染 |
+| DOM 垫片 | `scripts/unit/shim.ts` 只补 `ImageData` / `localStorage` / `document`，**故意不定义 `window`**，让全局快捷键监听走假分支；canvas `getContext()` 默认返回 `null`，正好测「无 2D 上下文」的兜底路径 |
+| 渲染层 | 用 Proxy 记账式 ctx：拦截 `fillStyle` / `globalAlpha` / `font` 这类属性赋值，断言「指令当时的快照」，而不是 `drawScene` 结束后已被 `restore` 的最终状态 |
+| 编码层 | 自研 GIF 解码器与 gifenc 编码器交叉验证；构造特殊 GIF 结构时直接借用 `gifenc/src/lzwEncode.js`，避免「测试自己手写的 LZW 错了」被误报成产品缺陷 |
+| 导入层 | 假 canvas 的 `putImageData` / `getImageData` 共用缓冲、`drawImage` 只记账，从而验证帧数、尺寸、延时与等比居中 |
+| 断言口径 | 写「契约级」而不是「实现级」：例如抖动只断言低通误差下降，不断言单像素误差（Floyd–Steinberg 的单像素误差本来就会变大） |
+
+测试台结构：
+
+```
+scripts/unit/
+├── run.mjs          # 构建 + 运行入口（outdir 为 tmp/unit）
+├── shim.ts          # DOM 垫片
+└── tests/           # 00-smoke … 29-assets，每个文件一个主题
+```
+
+`gifski-wasm` 在 Node 里跑不起来（它按相对路径找 `.wasm`），所以编码相关的单测只走 `gifenc` + 自研解码器；gifski 路径由浏览器里的端到端脚本覆盖。
 
 站点默认是简单版，而回归脚本要覆盖时间轴、关键帧、动画预设这些只有专业版才有的入口，
 所以 `regress` / `final-check` / `media-check` / `compose-check` 都通过 `scripts/lib-mode.mjs`

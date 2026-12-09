@@ -34,7 +34,7 @@ export const AUTHOR: {
 
 export const HIGHLIGHTS = [
   { value: 'ΔE < 1.0', caption: '实测平均色差，低于人眼可辨阈值' },
-  { value: '8 类预设', caption: '小红书、微信、抖音、通用场景' },
+  { value: '9 类预设', caption: '小红书、微信、抖音、通用场景' },
   { value: '0 上传', caption: '全部运算在浏览器本地完成' },
 ];
 

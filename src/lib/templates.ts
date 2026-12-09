@@ -466,7 +466,9 @@ export const TEMPLATES: Template[] = [
           kf(0, { x: (i - 1) * w * 0.14, y: 0 }),
           kf(0.45 + i * 0.12, { x: (i - 1) * w * 0.14, y: -w * 0.045 }, 'easeInOut'),
           kf(0.9 + i * 0.12, { x: (i - 1) * w * 0.14, y: 0 }, 'easeInOut'),
-          kf(2.4, { x: (i - 1) * w * 0.14, y: 0 }, 'linear'),
+          // 收尾帧必须落在模板时长内（2s）。原来写 2.4，超出部分永远播不到，
+          // 且导出时长与关键帧表对不上，时间轴上也看不见这个点。
+          kf(2, { x: (i - 1) * w * 0.14, y: 0 }, 'linear'),
         ])
       ),
     ],
@@ -507,7 +509,7 @@ export const TEMPLATES: Template[] = [
           kf(0.12, { scale: 0.82, opacity: 0, y: -w * 0.14 }, 'backOut'),
           kf(0.57, { scale: 1, opacity: 1, y: -w * 0.11 }, 'backOut'),
           kf(1.2, { y: -w * 0.135 }, 'easeInOut'),
-          kf(2.1, { y: -w * 0.11 }, 'easeInOut'),
+          kf(2, { y: -w * 0.11 }, 'easeInOut'),
         ],
       }),
       // 「害羞斜线」自带左右两颊的镜像斜纹（中间留空给脸），

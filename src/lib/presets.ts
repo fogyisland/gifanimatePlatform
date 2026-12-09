@@ -151,7 +151,9 @@ export const IMPORT_FRAME_BUDGET = 160 * 1024 * 1024;
 
 /** 给定输出尺寸，估算在预算内能编多少帧 */
 export function maxFramesFor(width: number, height: number): number {
-  return Math.max(2, Math.floor(FRAME_MEMORY_BUDGET / (width * height * 4)));
+  // 尺寸为 0 / 负数（载入损坏工程、画布还没初始化）时不能算出 Infinity：
+  // 下游会拿它当帧上限去跑循环，直接卡死标签页。
+  return Math.max(2, Math.floor(FRAME_MEMORY_BUDGET / Math.max(1, width * height * 4)));
 }
 
 /** 给定源尺寸，估算导入时最多能保留多少帧 */
