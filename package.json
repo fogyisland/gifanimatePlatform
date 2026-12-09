@@ -4,8 +4,16 @@
   "version": "0.1.0",
   "type": "module",
   "description": "原色 GIF 工坊 — 高保真 GIF 动画构建与平台适配，由 Node.js 直接承载运行",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fogyisland/gifanimatePlatform.git"
+  },
+  "homepage": "https://github.com/fogyisland/gifanimatePlatform#readme",
+  "bugs": {
+    "url": "https://github.com/fogyisland/gifanimatePlatform/issues"
+  },
   "engines": {
-    "node": ">=18"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
     "dev": "vite",
@@ -28,6 +36,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.0",
+    "esbuild": "^0.28.0",
     "playwright-core": "^1.65.2",
     "typescript": "^5.9.3",
     "vite": "^7.2.0"

@@ -1,5 +1,7 @@
 # 原色 GIF 工坊 · ColorTrue
 
+[![CI](https://github.com/fogyisland/gifanimatePlatform/actions/workflows/ci.yml/badge.svg)](https://github.com/fogyisland/gifanimatePlatform/actions/workflows/ci.yml)
+
 面向品牌与运营团队的 GIF 动效生产站点：在浏览器里搭动画、按平台规范导出 GIF。核心要解决的问题很具体：**GIF 只有 256 色**，普通导出会掉色、渐变出现色带、跨帧还会跳色。这里用 gifski 的跨帧调色板 + CIEDE2000 实测回读来对付它。
 
 站点由 Node.js 直接承载运行（见下文「运行方式」）。图像编解码全部在浏览器里完成，素材不上传。
@@ -11,6 +13,8 @@
 | 仓库 | https://github.com/fogyisland/gifanimatePlatform |
 | 反馈 | https://github.com/fogyisland/gifanimatePlatform/issues |
 | 许可 | gifski-wasm 为 AGPL-3.0-or-later，其余依赖为 MIT（详见文末「许可」） |
+
+环境要求：**Node.js `^20.19.0 || >=22.12.0`**。服务端本身零依赖、Node 18 也能跑，但构建链是 Vite 7，低于 20.19 会在 `npm run build` 时失败。
 
 ```bash
 npm install
@@ -612,6 +616,20 @@ scripts/unit/
 所以 `regress` / `final-check` / `media-check` / `compose-check` 都通过 `scripts/lib-mode.mjs`
 在页面加载前写 `localStorage` 切到专业版——不走界面开关，脚本既不受默认模式影响，
 也不依赖开关本身。`i18n-check` 则两种模式各扫一遍。
+
+### 持续集成
+
+`.github/workflows/ci.yml` 在每次推送到 `main` 和每个 PR 上跑四步：
+
+| 步骤 | 作用 |
+| --- | --- |
+| `npm ci` | 严格按 lock 安装。lock 与 `package.json` 不一致会直接失败，避免「本地能跑、CI 装不上」 |
+| `npm run typecheck` | `tsc -b --noEmit`，只做类型检查，不产出 |
+| `npm test` | 单测台（esbuild + `node --test`，276 项） |
+| `npm run build` + 服务冒烟 | 构建后启动 `server/index.mjs`，检查 `/healthz` 与 COEP 头 |
+
+只跑一个节点（`ubuntu-latest` + Node 22）：单测台已经把每个测试文件放进独立进程，不需要靠矩阵并行。
+浏览器端的那五个回归脚本需要真实 Chrome 与素材，留在本地手动跑，不进 CI。
 
 ---
 

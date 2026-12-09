@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 同一分支的新推送取消上一次未跑完的构建
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: 类型检查 · 单元测试 · 生产构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # npm ci 严格按 package-lock.json 安装；lock 与 package.json 不一致会直接失败，
+      # 这样「本地能跑、CI 装不上」的问题在合并前就暴露。
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查
+        run: npm run typecheck
+
+      # 单测台用 esbuild 打包后交给 node --test，每个测试文件独立进程。
+      # 编码相关的用例只走 gifenc + 自研解码器，gifski 由浏览器端脚本覆盖。
+      - name: 单元测试
+        run: npm test
+
+      # 构建同时验证了 tsc -b 的产物一致性与 Vite 打包（wasm / worker 分包）。
+      - name: 生产构建
+        run: npm run build
+
+      # 服务端不需要第三方依赖，构建完能起来就说明 dist 与入口是配套的。
+      - name: 服务冒烟
+        run: |
+          node server/index.mjs &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/healthz > /tmp/health.json; then
+              break
+            fi
+            sleep 1
+          done
+          cat /tmp/health.json
+          # 跨源隔离头是多线程 gifski 的前提，缺了就静默退化成单线程
+          curl -fsSI http://127.0.0.1:3000/ | grep -i 'cross-origin-embedder-policy: credentialless'
+          kill $SERVER_PID
